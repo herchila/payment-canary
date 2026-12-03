@@ -1,0 +1,55 @@
+import pytest
+
+from payment_canary.config import (
+    DEFAULT_AMOUNT,
+    DEFAULT_CURRENCY,
+    MAX_AMOUNT,
+    ConfigError,
+    Settings,
+)
+
+
+def test_defaults() -> None:
+    settings = Settings.from_env({})
+    assert settings.stripe.api_key == ""
+    assert settings.stripe.amount == DEFAULT_AMOUNT
+    assert settings.stripe.currency == DEFAULT_CURRENCY
+    assert settings.stripe.timeout_seconds == 60
+    assert settings.stripe.poll_interval_seconds == 2
+    assert settings.stripe.http_timeout_seconds == 20
+
+
+def test_overrides() -> None:
+    settings = Settings.from_env(
+        {
+            "STRIPE_API_KEY": "sk_test_512345678901234567890abc",
+            "PAYMENT_CANARY_AMOUNT": "75",
+            "PAYMENT_CANARY_CURRENCY": "EUR",
+            "PAYMENT_CANARY_TIMEOUT_SECONDS": "12.5",
+            "PAYMENT_CANARY_POLL_INTERVAL_SECONDS": "0.5",
+            "PAYMENT_CANARY_HTTP_TIMEOUT_SECONDS": "8",
+        }
+    )
+    assert settings.stripe.amount == 75
+    assert settings.stripe.currency == "eur"
+    assert settings.stripe.timeout_seconds == 12.5
+    assert settings.stripe.poll_interval_seconds == 0.5
+    assert settings.stripe.http_timeout_seconds == 8
+
+
+@pytest.mark.parametrize(
+    ("env", "match"),
+    [
+        ({"PAYMENT_CANARY_AMOUNT": "no"}, "integer"),
+        ({"PAYMENT_CANARY_AMOUNT": "0"}, str(MAX_AMOUNT)),
+        ({"PAYMENT_CANARY_AMOUNT": "2001"}, str(MAX_AMOUNT)),
+        ({"PAYMENT_CANARY_CURRENCY": "us"}, "3-letter"),
+        ({"PAYMENT_CANARY_TIMEOUT_SECONDS": "-1"}, "greater than 0"),
+        ({"PAYMENT_CANARY_TIMEOUT_SECONDS": "inf"}, "greater than 0"),
+        ({"PAYMENT_CANARY_POLL_INTERVAL_SECONDS": "0"}, "greater than 0"),
+        ({"PAYMENT_CANARY_HTTP_TIMEOUT_SECONDS": "999"}, "at most"),
+    ],
+)
+def test_invalid_values(env: dict[str, str], match: str) -> None:
+    with pytest.raises(ConfigError, match=match):
+        Settings.from_env(env)
