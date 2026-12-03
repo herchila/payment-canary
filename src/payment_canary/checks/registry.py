@@ -1,16 +1,29 @@
 """Checks that `payment-canary run` executes, in order.
 
-To add a check (signed replay, out-of-order delivery, failed deliveries,
-api_version drift, or a Mercado Pago adapter), implement `Check` and append
-it here. The runner and the renderer do not need to change.
+To add a check (failed deliveries, api_version drift, or a Mercado Pago
+adapter), implement `Check` and append it here. The runner and the renderer
+do not need to change.
 """
 
+from payment_canary.catalog import RunCatalog
 from payment_canary.checks.base import Check
+from payment_canary.checks.stripe_out_of_order import StripeOutOfOrderCheck
+from payment_canary.checks.stripe_replay import StripeReplayCheck
 from payment_canary.checks.stripe_roundtrip import StripeRoundtripCheck
 from payment_canary.clock import Clock, SystemClock
 from payment_canary.config import Settings
 
 
-def build_checks(settings: Settings, *, clock: Clock | None = None) -> list[Check]:
+def build_checks(
+    settings: Settings,
+    *,
+    clock: Clock | None = None,
+    catalog: RunCatalog | None = None,
+) -> list[Check]:
     active_clock = clock or SystemClock()
-    return [StripeRoundtripCheck(settings.stripe, clock=active_clock)]
+    shared = catalog if catalog is not None else RunCatalog()
+    return [
+        StripeRoundtripCheck(settings.stripe, clock=active_clock, catalog=shared),
+        StripeReplayCheck(settings, clock=active_clock, catalog=shared),
+        StripeOutOfOrderCheck(settings, clock=active_clock, catalog=shared),
+    ]

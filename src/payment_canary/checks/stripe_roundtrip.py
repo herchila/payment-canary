@@ -13,9 +13,11 @@ from typing import Any
 
 import stripe
 
+from payment_canary.catalog import RunCatalog
 from payment_canary.checks.base import CheckFailure
 from payment_canary.clock import Clock, SystemClock
 from payment_canary.config import StripeSettings
+from payment_canary.events import dump_event
 from payment_canary.keys import KeyPurpose, StripeKeyError, validate_stripe_api_key
 from payment_canary.models import CheckResult
 
@@ -36,13 +38,17 @@ class StripeRoundtripCheck:
         clock: Clock | None = None,
         run_id: str | None = None,
         now: Callable[[], float] | None = None,
+        catalog: RunCatalog | None = None,
     ) -> None:
         self._stripe = stripe_settings
         self._clock = clock or SystemClock()
         self._run_id = run_id or str(uuid.uuid4())
         self._now = now or time.time
+        self._catalog = catalog
 
     def run(self) -> CheckResult:
+        if self._catalog is not None:
+            self._catalog.roundtrip_attempted = True
         started = self._clock.monotonic()
         try:
             detail = self._execute()
@@ -95,6 +101,10 @@ class StripeRoundtripCheck:
         created_gte = int(self._now()) - CREATED_LOOKBACK_SECONDS
         event_id = self._wait_for_event(client, confirmed_id, created_gte, deadline, api_key)
         event = self._wait_until_delivered(client, event_id, confirmed_id, deadline, api_key)
+        if self._catalog is not None:
+            self._catalog.payment_intent_id = confirmed_id
+            self._catalog.event_id = event.id
+            self._catalog.event_payload = dump_event(event)
         return (
             f"PaymentIntent {confirmed_id} succeeded; "
             f"event {event.id} with pending_webhooks=0 (run_id={self._run_id})."

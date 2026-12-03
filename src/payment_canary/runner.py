@@ -42,7 +42,7 @@ def run_checks(
         sys.stderr.write(f"Could not write the report to GITHUB_STEP_SUMMARY: {exc}\n")
         output.write(report)
         return 1
-    if any(not result.ok for result in results):
+    if any(not result.ok and not result.skipped for result in results):
         return 1
     return 0
 

@@ -24,9 +24,11 @@ def render_markdown(results: Sequence[CheckResult]) -> str:
                 detail=_cell(result.detail),
             )
         )
-    ok = sum(1 for result in results if result.ok)
-    failed = len(results) - ok
-    lines.extend(["", f"**{ok} ok, {failed} fail**", ""])
+    ok, failed, skipped = _counts(results)
+    summary = f"{ok} ok, {failed} fail"
+    if skipped:
+        summary += f", {skipped} skipped"
+    lines.extend(["", f"**{summary}**", ""])
     return "\n".join(lines)
 
 
@@ -38,6 +40,18 @@ def emit_report(markdown: str, *, env: Mapping[str, str], stdout: TextIO) -> Non
         return
     with open(path, "a", encoding="utf-8") as handle:
         handle.write(markdown)
+
+
+def _counts(results: Sequence[CheckResult]) -> tuple[int, int, int]:
+    ok = failed = skipped = 0
+    for result in results:
+        if result.skipped:
+            skipped += 1
+        elif result.ok:
+            ok += 1
+        else:
+            failed += 1
+    return ok, failed, skipped
 
 
 def _cell(value: str) -> str:

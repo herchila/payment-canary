@@ -11,6 +11,7 @@ DEFAULT_CURRENCY = "usd"
 DEFAULT_TIMEOUT_SECONDS = 60.0
 DEFAULT_POLL_INTERVAL_SECONDS = 2.0
 DEFAULT_HTTP_TIMEOUT_SECONDS = 20.0
+DEFAULT_EXPECTED_STATUS = "succeeded"
 
 MAX_AMOUNT = 2000
 MAX_TIMEOUT_SECONDS = 900.0
@@ -35,8 +36,19 @@ class StripeSettings:
 
 
 @dataclass(frozen=True)
+class WebhookSettings:
+    url: str
+    secret: str
+    state_url: str
+    event_id: str
+    payment_intent_id: str
+    expected_status: str
+
+
+@dataclass(frozen=True)
 class Settings:
     stripe: StripeSettings
+    webhook: WebhookSettings
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> "Settings":
@@ -64,8 +76,27 @@ class Settings:
                     default=DEFAULT_HTTP_TIMEOUT_SECONDS,
                     maximum=MAX_HTTP_TIMEOUT_SECONDS,
                 ),
-            )
+            ),
+            webhook=WebhookSettings(
+                url=source.get("WEBHOOK_URL", "").strip(),
+                secret=source.get("STRIPE_WEBHOOK_SECRET", "").strip(),
+                state_url=source.get("STATE_URL", "").strip(),
+                event_id=source.get("PAYMENT_CANARY_EVENT_ID", "").strip(),
+                payment_intent_id=source.get("PAYMENT_CANARY_PAYMENT_INTENT_ID", "").strip(),
+                expected_status=_expected_status(source.get("PAYMENT_CANARY_EXPECTED_STATUS")),
+            ),
         )
+
+
+def _expected_status(raw: str | None) -> str:
+    if raw is None or raw.strip() == "":
+        return DEFAULT_EXPECTED_STATUS
+    value = raw.strip()
+    if len(value) > 64 or any(char.isspace() for char in value):
+        raise ConfigError(
+            "PAYMENT_CANARY_EXPECTED_STATUS must be a single token of at most 64 characters."
+        )
+    return value
 
 
 def _amount(raw: str | None) -> int:

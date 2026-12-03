@@ -9,7 +9,7 @@ class _Stub:
         self._ok = ok
 
     def run(self) -> CheckResult:
-        return CheckResult(self.name, self._ok, "detalle", 0.2)
+        return CheckResult(self.name, self._ok, "detail", 0.2)
 
 
 class _Boom:
@@ -50,6 +50,27 @@ def test_unexpected_exception_becomes_a_failed_check() -> None:
     code = run_checks(Settings.from_env({}), checks=[_Boom()], env={}, stdout=output)
     assert code == 1
     assert "Unexpected error: RuntimeError: exploded" in output.getvalue()
+
+
+def test_skipped_check_does_not_fail_the_process() -> None:
+    output = _Buffer()
+
+    class _Skip:
+        name = "stripe.out_of_order"
+
+        def run(self) -> CheckResult:
+            return CheckResult(
+                self.name,
+                False,
+                "Skipped: STATE_URL is not set.",
+                0.0,
+                skipped=True,
+            )
+
+    code = run_checks(Settings.from_env({}), checks=[_Skip()], env={}, stdout=output)
+    assert code == 0
+    assert "| stripe.out_of_order | skipped |" in output.getvalue()
+    assert "1 skipped" in output.getvalue()
 
 
 def test_unwritable_summary_fails_the_process(tmp_path) -> None:

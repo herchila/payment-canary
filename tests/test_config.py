@@ -17,6 +17,10 @@ def test_defaults() -> None:
     assert settings.stripe.timeout_seconds == 60
     assert settings.stripe.poll_interval_seconds == 2
     assert settings.stripe.http_timeout_seconds == 20
+    assert settings.webhook.url == ""
+    assert settings.webhook.secret == ""
+    assert settings.webhook.state_url == ""
+    assert settings.webhook.expected_status == "succeeded"
 
 
 def test_overrides() -> None:
@@ -48,6 +52,7 @@ def test_overrides() -> None:
         ({"PAYMENT_CANARY_TIMEOUT_SECONDS": "inf"}, "greater than 0"),
         ({"PAYMENT_CANARY_POLL_INTERVAL_SECONDS": "0"}, "greater than 0"),
         ({"PAYMENT_CANARY_HTTP_TIMEOUT_SECONDS": "999"}, "at most"),
+        ({"PAYMENT_CANARY_EXPECTED_STATUS": "not a token"}, "single token"),
     ],
 )
 def test_invalid_values(env: dict[str, str], match: str) -> None:

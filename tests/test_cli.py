@@ -1,5 +1,6 @@
 from pathlib import Path
 
+import httpx
 import pytest
 import respx
 from typer.testing import CliRunner
@@ -7,20 +8,33 @@ from typer.testing import CliRunner
 from payment_canary.cli import app
 from tests.stripe_fixtures import RK_LIVE, SK_LIVE, SK_TEST, install
 
+WEBHOOK_URL = "https://webhook.test/stripe"
+WEBHOOK_SECRET = "whsec_test_secret_value_123456"
+
 runner = CliRunner()
 
 
 @pytest.mark.parametrize("args", [["run"], ["stripe", "roundtrip"]])
 def test_success_exits_zero(args: list[str]) -> None:
+    env = _env(STRIPE_API_KEY=SK_TEST)
     with respx.mock:
         install()
-        result = runner.invoke(app, args, env=_env(STRIPE_API_KEY=SK_TEST))
+        if args == ["run"]:
+            env["WEBHOOK_URL"] = WEBHOOK_URL
+            env["STRIPE_WEBHOOK_SECRET"] = WEBHOOK_SECRET
+            respx.post(WEBHOOK_URL).mock(return_value=httpx.Response(204))
+        result = runner.invoke(app, args, env=env)
 
     assert result.exit_code == 0, result.output
     assert result.exception is None
     assert "| stripe.roundtrip | ok |" in result.stdout
     assert "pending_webhooks=0" in result.stdout
-    assert "**1 ok, 0 fail**" in result.stdout
+    if args == ["run"]:
+        assert "| stripe.replay | ok |" in result.stdout
+        assert "| stripe.out_of_order | skipped |" in result.stdout
+        assert "idempotency was not checked" in result.stdout
+    else:
+        assert "**1 ok, 0 fail**" in result.stdout
 
 
 @pytest.mark.parametrize("args", [["run"], ["stripe", "roundtrip"]])
@@ -71,10 +85,15 @@ def test_summary_file_receives_the_report(tmp_path: Path) -> None:
     summary.write_text("earlier\n", encoding="utf-8")
     with respx.mock:
         install()
+        respx.post(WEBHOOK_URL).mock(return_value=httpx.Response(204))
         result = runner.invoke(
             app,
             ["run"],
-            env=_env(GITHUB_STEP_SUMMARY=str(summary)),
+            env=_env(
+                GITHUB_STEP_SUMMARY=str(summary),
+                WEBHOOK_URL=WEBHOOK_URL,
+                STRIPE_WEBHOOK_SECRET=WEBHOOK_SECRET,
+            ),
         )
     assert result.exit_code == 0, result.output
     assert "stripe.roundtrip" not in result.stdout
