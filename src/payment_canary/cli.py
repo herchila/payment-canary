@@ -5,6 +5,8 @@ import sys
 
 import typer
 
+from payment_canary.checks.stripe_drift import StripeDriftCheck
+from payment_canary.checks.stripe_failed_deliveries import StripeFailedDeliveriesCheck
 from payment_canary.checks.stripe_out_of_order import StripeOutOfOrderCheck
 from payment_canary.checks.stripe_replay import StripeReplayCheck
 from payment_canary.checks.stripe_roundtrip import StripeRoundtripCheck
@@ -75,6 +77,22 @@ def stripe_out_of_order() -> None:
     """POST PaymentIntent events in reverse order and check STATE_URL."""
     settings = _settings()
     code = run_checks(settings, checks=[StripeOutOfOrderCheck(settings)])
+    raise typer.Exit(code=code)
+
+
+@stripe_app.command("failed-deliveries")
+def stripe_failed_deliveries() -> None:
+    """Fail when a webhook delivery from the last 24h failed or is overdue."""
+    settings = _settings()
+    code = run_checks(settings, checks=[StripeFailedDeliveriesCheck(settings)])
+    raise typer.Exit(code=code)
+
+
+@stripe_app.command("drift")
+def stripe_drift() -> None:
+    """Fail when a webhook endpoint api_version differs from the pinned value."""
+    settings = _settings()
+    code = run_checks(settings, checks=[StripeDriftCheck(settings)])
     raise typer.Exit(code=code)
 
 

@@ -13,7 +13,7 @@ import httpx
 import stripe
 
 from payment_canary.catalog import RunCatalog
-from payment_canary.checks.base import CheckFailure
+from payment_canary.checks.base import CheckFailure, CheckUnverified
 from payment_canary.checks.stripe_roundtrip import StripeRoundtripCheck, _close_http_client
 from payment_canary.clock import Clock, SystemClock
 from payment_canary.config import Settings
@@ -25,6 +25,7 @@ from payment_canary.events import (
 from payment_canary.keys import KeyPurpose, StripeKeyError, validate_stripe_api_key
 from payment_canary.models import CheckResult
 from payment_canary.state import fetch_payment_state
+from payment_canary.stripe_api import open_stripe_client, public_stripe_error
 from payment_canary.webhooks import post_signed_webhook, require_http_url, require_webhook_secret
 
 CHECK_NAME = "stripe.replay"
@@ -51,17 +52,21 @@ class StripeReplayCheck:
         try:
             detail = self._execute()
             ok = True
-            skipped = False
+            unverified = False
+        except CheckUnverified as exc:
+            detail = str(exc)
+            ok = False
+            unverified = True
         except CheckFailure as exc:
             detail = str(exc)
             ok = False
-            skipped = False
+            unverified = False
         return CheckResult(
             name=self.name,
             ok=ok,
             detail=detail,
             duration_seconds=max(0.0, self._clock.monotonic() - started),
-            skipped=skipped,
+            unverified=unverified,
         )
 
     def _execute(self) -> str:
@@ -87,9 +92,9 @@ class StripeReplayCheck:
                     attempt=attempt,
                 )
             if not webhook.state_url:
-                return (
+                raise CheckUnverified(
                     f"Delivered event twice to the webhook (both 2xx) for {ref}. "
-                    "STATE_URL is not set, so idempotency was not checked."
+                    "STATE_URL is not set, so idempotency is unverified."
                 )
             state = fetch_payment_state(client, webhook.state_url, provider="stripe", ref=ref)
         if state.count != 1:
@@ -117,6 +122,7 @@ class StripeReplayCheck:
             clock=self._clock,
             catalog=self._catalog,
             now=self._now,
+            webhook_url=self._settings.webhook.url,
         ).run()
         if not outcome.ok or not self._catalog.event_payload:
             raise CheckFailure(f"Round trip did not produce an event: {outcome.detail}")
@@ -130,18 +136,16 @@ class StripeReplayCheck:
             )
         except StripeKeyError as exc:
             raise CheckFailure(str(exc)) from exc
-        http_client = stripe.HTTPXClient(
-            timeout=self._settings.stripe.http_timeout_seconds,
-            allow_sync_methods=True,
+        client, http_client = open_stripe_client(
+            api_key, self._settings.stripe.http_timeout_seconds
         )
         try:
-            client = stripe.StripeClient(api_key, http_client=http_client, max_network_retries=0)
             try:
                 event = client.v1.events.retrieve(event_id)
             except stripe.StripeError as exc:
-                message = " ".join(str(exc).split()).replace(api_key, "[redacted]")
                 raise CheckFailure(
-                    f"Stripe error while retrieving event {event_id}: {message[:300]}"
+                    f"Stripe error while retrieving event {event_id}: "
+                    + public_stripe_error(exc, api_key)
                 ) from exc
         finally:
             _close_http_client(http_client)

@@ -126,6 +126,7 @@ class StripeOutOfOrderCheck:
             catalog=self._catalog,
             now=self._now,
             run_id=self._run_id,
+            webhook_url=self._settings.webhook.url,
         ).run()
         if not outcome.ok or not self._catalog.payment_intent_id:
             detail = outcome.detail if outcome else "round trip returned nothing"

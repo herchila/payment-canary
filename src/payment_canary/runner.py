@@ -1,4 +1,8 @@
-"""Run checks and emit the report. The exit code is 0 only when every check passes."""
+"""Run checks and emit the report.
+
+The exit code is 0 when no check fails. Skipped and unverified results are
+reported and do not fail the process.
+"""
 
 import os
 import sys
@@ -12,6 +16,7 @@ from payment_canary.clock import Clock
 from payment_canary.config import Settings
 from payment_canary.models import CheckResult
 from payment_canary.reporting import emit_report, render_markdown
+from payment_canary.slack import deliver_slack
 
 
 def run_checks(
@@ -24,6 +29,14 @@ def run_checks(
 ) -> int:
     selected = list(checks) if checks is not None else build_checks(settings, clock=clock)
     results = [_run_one(check) for check in selected]
+    environment = os.environ if env is None else env
+    slack_result = deliver_slack(
+        results,
+        environment,
+        timeout_seconds=settings.stripe.http_timeout_seconds,
+    )
+    if slack_result is not None:
+        results.append(slack_result)
     if not results:
         results = [
             CheckResult(
@@ -35,16 +48,19 @@ def run_checks(
         ]
     report = render_markdown(results)
     output = sys.stdout if stdout is None else stdout
-    environment = os.environ if env is None else env
     try:
         emit_report(report, env=environment, stdout=output)
     except OSError as exc:
         sys.stderr.write(f"Could not write the report to GITHUB_STEP_SUMMARY: {exc}\n")
         output.write(report)
         return 1
-    if any(not result.ok and not result.skipped for result in results):
+    if any(_is_failure(result) for result in results):
         return 1
     return 0
+
+
+def _is_failure(result: CheckResult) -> bool:
+    return not result.ok and not result.skipped and not result.unverified
 
 
 def _run_one(check: Check) -> CheckResult:

@@ -68,6 +68,34 @@ def event_list(*events: dict, has_more: bool = False) -> dict:
     }
 
 
+def webhook_endpoint(
+    endpoint_id: str = "we_test_123",
+    *,
+    url: str = "https://webhook.test/stripe",
+    api_version: str | None = "2026-11-18.endive",
+    status: str = "enabled",
+    livemode: bool = False,
+) -> dict:
+    return {
+        "id": endpoint_id,
+        "object": "webhook_endpoint",
+        "api_version": api_version,
+        "url": url,
+        "status": status,
+        "livemode": livemode,
+        "enabled_events": ["*"],
+    }
+
+
+def webhook_endpoint_list(*endpoints: dict, has_more: bool = False) -> dict:
+    return {
+        "object": "list",
+        "data": list(endpoints),
+        "has_more": has_more,
+        "url": "/v1/webhook_endpoints",
+    }
+
+
 def install(
     *,
     created_status: str = "requires_confirmation",
@@ -76,6 +104,7 @@ def install(
     retrieve_callback: EventsCallback | None = None,
     livemode: bool = False,
     payment_id: str = "pi_test_123",
+    endpoints: list[dict] | None = None,
 ) -> None:
     respx.post(f"{API}/v1/payment_intents").mock(
         return_value=httpx.Response(
@@ -90,7 +119,11 @@ def install(
         )
     )
 
-    def _events(_request: httpx.Request) -> httpx.Response:
+    def _events(request: httpx.Request) -> httpx.Response:
+        if request.url.params.get("delivery_success") == "false":
+            return httpx.Response(200, json=event_list())
+        if events_callback is not None:
+            return events_callback(request)
         return httpx.Response(
             200,
             json=event_list(event(payment_id=payment_id, pending_webhooks=1)),
@@ -99,7 +132,11 @@ def install(
     def _retrieve(_request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json=event(payment_id=payment_id, pending_webhooks=0))
 
-    respx.get(url__regex=rf"{_HOST}/v1/events(\?|$)").mock(side_effect=events_callback or _events)
+    respx.get(url__regex=rf"{_HOST}/v1/events(\?|$)").mock(side_effect=_events)
+    listed = endpoints if endpoints is not None else [webhook_endpoint()]
+    respx.get(url__regex=rf"{_HOST}/v1/webhook_endpoints(\?|$)").mock(
+        return_value=httpx.Response(200, json=webhook_endpoint_list(*listed))
+    )
     respx.get(url__regex=rf"{_HOST}/v1/events/evt_[^/?]+").mock(
         side_effect=retrieve_callback or _retrieve
     )

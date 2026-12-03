@@ -22,6 +22,7 @@ def test_success_exits_zero(args: list[str]) -> None:
         if args == ["run"]:
             env["WEBHOOK_URL"] = WEBHOOK_URL
             env["STRIPE_WEBHOOK_SECRET"] = WEBHOOK_SECRET
+            env["PAYMENT_CANARY_STRIPE_API_VERSION"] = "2026-11-18.endive"
             respx.post(WEBHOOK_URL).mock(return_value=httpx.Response(204))
         result = runner.invoke(app, args, env=env)
 
@@ -30,25 +31,31 @@ def test_success_exits_zero(args: list[str]) -> None:
     assert "| stripe.roundtrip | ok |" in result.stdout
     assert "pending_webhooks=0" in result.stdout
     if args == ["run"]:
-        assert "| stripe.replay | ok |" in result.stdout
+        assert "| stripe.replay | unverified |" in result.stdout
         assert "| stripe.out_of_order | skipped |" in result.stdout
-        assert "idempotency was not checked" in result.stdout
+        assert "| stripe.failed_deliveries | ok |" in result.stdout
+        assert "| stripe.drift | ok |" in result.stdout
+        assert "idempotency is unverified" in result.stdout
+        assert "1 unverified" in result.stdout
     else:
         assert "**1 ok, 0 fail**" in result.stdout
 
 
 @pytest.mark.parametrize("args", [["run"], ["stripe", "roundtrip"]])
 @pytest.mark.parametrize("api_key", [SK_LIVE, RK_LIVE])
-def test_live_keys_exit_nonzero_without_calling_stripe(args: list[str], api_key: str) -> None:
+def test_live_keys_do_not_create_a_payment(args: list[str], api_key: str) -> None:
     with respx.mock:
         install()
         result = runner.invoke(app, args, env=_env(STRIPE_API_KEY=api_key))
-        assert respx.calls.call_count == 0
+        posts = [call for call in respx.calls if call.request.method == "POST"]
 
     assert result.exit_code == 1
+    assert posts == []
     assert "rejected" in result.stdout
     assert api_key not in result.stdout
     assert "| stripe.roundtrip | fail |" in result.stdout
+    if api_key.startswith("sk_live_"):
+        assert respx.calls.call_count == 0
 
 
 @pytest.mark.parametrize("args", [["run"], ["stripe", "roundtrip"]])
@@ -93,6 +100,7 @@ def test_summary_file_receives_the_report(tmp_path: Path) -> None:
                 GITHUB_STEP_SUMMARY=str(summary),
                 WEBHOOK_URL=WEBHOOK_URL,
                 STRIPE_WEBHOOK_SECRET=WEBHOOK_SECRET,
+                PAYMENT_CANARY_STRIPE_API_VERSION="2026-11-18.endive",
             ),
         )
     assert result.exit_code == 0, result.output
