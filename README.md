@@ -135,9 +135,13 @@ Use one test account per provider, with a single webhook endpoint aimed at the U
 
 ## GitHub Action
 
-`action.yml` is a composite action. Check out this repository, then use `./`. `examples/workflows/payment-canary.yml` runs it every 30 minutes (`*/30 * * * *`) and passes secrets as inputs. It is an example, not a workflow in this repository, so CI does not run it.
+`action.yml` is a composite action. Check out this repository, then use `./`.
 
-`stripe-api-key` is required. `mp-access-token`, `mp-webhook-secret`, and `mp-webhook-url` are optional and default to empty. Mercado Pago checks run only when `mp-access-token` is non-empty. Leave those secrets unset to run Stripe only.
+The repository workflow `.github/workflows/payment-canary.yml` runs on `workflow_dispatch` only. The `canary` job uses GitHub Environment **`sandbox`**, so secrets such as `STRIPE_API_KEY`, `STRIPE_WEBHOOK_SECRET`, and `WEBHOOK_URL` must be configured on that environment (not only as repository secrets). Optional secrets on the same environment include `STATE_URL`, `SLACK_WEBHOOK_URL`, and the Mercado Pago pairings.
+
+`examples/workflows/payment-canary.yml` is a separate example with a 30-minute schedule (`*/30 * * * *`) that passes repository secrets as inputs. CI does not run that file.
+
+`stripe-api-key` is required by the composite action. `mp-access-token`, `mp-webhook-secret`, and `mp-webhook-url` are optional and default to empty. Mercado Pago checks run only when `mp-access-token` is non-empty. Leave those secrets unset to run Stripe only.
 
 ## Output
 
