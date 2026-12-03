@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+dist/
+*.egg-info/
+.eggs/
+*.egg
+pip-wheel-metadata/
+
+# Entornos y herramientas
+.venv/
+venv/
+env/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+.tox/
+.nox/
+
+# Secretos locales. Nunca commitear claves.
+.env
+.env.*
+!.env.example
+
+# uv guarda el lockfile; no ignorar uv.lock
+*.log
+.DS_Store
