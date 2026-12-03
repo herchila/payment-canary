@@ -9,7 +9,10 @@ class CheckResult:
     ok: bool
     detail: str
     duration_seconds: float
+    skipped: bool = False
 
     @property
     def status(self) -> str:
+        if self.skipped:
+            return "skipped"
         return "ok" if self.ok else "fail"

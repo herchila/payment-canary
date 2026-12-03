@@ -5,6 +5,8 @@ import sys
 
 import typer
 
+from payment_canary.checks.stripe_out_of_order import StripeOutOfOrderCheck
+from payment_canary.checks.stripe_replay import StripeReplayCheck
 from payment_canary.checks.stripe_roundtrip import StripeRoundtripCheck
 from payment_canary.config import ConfigError, Settings
 from payment_canary.models import CheckResult
@@ -57,6 +59,22 @@ def stripe_roundtrip() -> None:
     """Create and confirm a test PaymentIntent and wait until pending_webhooks is 0."""
     settings = _settings()
     code = run_checks(settings, checks=[StripeRoundtripCheck(settings.stripe)])
+    raise typer.Exit(code=code)
+
+
+@stripe_app.command("replay")
+def stripe_replay() -> None:
+    """Sign one event and POST it twice to the webhook."""
+    settings = _settings()
+    code = run_checks(settings, checks=[StripeReplayCheck(settings)])
+    raise typer.Exit(code=code)
+
+
+@stripe_app.command("out-of-order")
+def stripe_out_of_order() -> None:
+    """POST PaymentIntent events in reverse order and check STATE_URL."""
+    settings = _settings()
+    code = run_checks(settings, checks=[StripeOutOfOrderCheck(settings)])
     raise typer.Exit(code=code)
 
 
