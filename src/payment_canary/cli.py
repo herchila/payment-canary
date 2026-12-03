@@ -15,7 +15,7 @@ from payment_canary.checks.stripe_replay import StripeReplayCheck
 from payment_canary.checks.stripe_roundtrip import StripeRoundtripCheck
 from payment_canary.config import ConfigError, Settings
 from payment_canary.models import CheckResult
-from payment_canary.reporting import emit_report, render_markdown
+from payment_canary.reporting import emit_report
 from payment_canary.runner import run_checks
 
 app = typer.Typer(
@@ -47,21 +47,19 @@ def _settings() -> Settings:
 
 
 def _report_config_error(exc: ConfigError) -> None:
-    report = render_markdown(
-        [
-            CheckResult(
-                name="config",
-                ok=False,
-                detail=str(exc),
-                duration_seconds=0.0,
-            )
-        ]
-    )
+    results = [
+        CheckResult(
+            name="config",
+            ok=False,
+            detail=str(exc),
+            duration_seconds=0.0,
+        )
+    ]
     try:
-        emit_report(report, env=os.environ, stdout=sys.stdout)
+        emit_report(results, env=os.environ, stdout=sys.stdout)
     except OSError as write_error:
         sys.stderr.write(f"Could not write the report to GITHUB_STEP_SUMMARY: {write_error}\n")
-        sys.stdout.write(report)
+        sys.stdout.write(f"config: fail — {exc}\n  error: {exc}\n")
     typer.echo(str(exc), err=True)
 
 

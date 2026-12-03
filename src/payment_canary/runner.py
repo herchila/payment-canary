@@ -15,7 +15,7 @@ from payment_canary.checks.registry import build_checks
 from payment_canary.clock import Clock
 from payment_canary.config import Settings
 from payment_canary.models import CheckResult
-from payment_canary.reporting import emit_report, render_markdown
+from payment_canary.reporting import emit_report, render_log
 from payment_canary.slack import deliver_slack
 
 
@@ -46,13 +46,12 @@ def run_checks(
                 duration_seconds=0.0,
             )
         ]
-    report = render_markdown(results)
     output = sys.stdout if stdout is None else stdout
     try:
-        emit_report(report, env=environment, stdout=output)
+        emit_report(results, env=environment, stdout=output)
     except OSError as exc:
         sys.stderr.write(f"Could not write the report to GITHUB_STEP_SUMMARY: {exc}\n")
-        output.write(report)
+        output.write(render_log(results))
         return 1
     if any(_is_failure(result) for result in results):
         return 1

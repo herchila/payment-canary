@@ -145,7 +145,9 @@ The repository workflow `.github/workflows/payment-canary.yml` runs on `workflow
 
 ## Output
 
-If `GITHUB_STEP_SUMMARY` is set, the markdown report is appended to that file. Otherwise it is printed to stdout. If `SLACK_WEBHOOK_URL` is set, a short summary is posted there. Secrets, signatures, and the Slack URL are not written into the report.
+Every run writes a plain-text report to stdout. Each line shows the check name, a status (`pass`, `fail`, `skipped`, or `unverified`), a one-line reason, and an `error:` line when the status is `fail`. That text appears in GitHub Actions job logs even when a step summary is configured.
+
+When `GITHUB_STEP_SUMMARY` is set, the markdown table is appended to that file as well. If `SLACK_WEBHOOK_URL` is set, a short summary is posted there. Configuration errors emit the same plain-text format to stdout before a non-zero exit. Secrets, signatures, and the Slack URL are not written into the report.
 
 Stripe reads, and the PaymentIntent create and confirm calls (those send idempotency keys), use `max_network_retries=2`. Mercado Pago requests use the HTTP timeout and do not retry a create; the idempotency key is there so a manual retry of the same request does not create a second charge.
 

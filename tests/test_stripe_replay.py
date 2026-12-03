@@ -243,8 +243,8 @@ def test_run_creates_one_payment_and_skips_out_of_order_without_state() -> None:
     assert len(creates) == 1
     assert len(webhooks) == 2
     text = output.getvalue()
-    assert "| stripe.replay | unverified |" in text
-    assert "| stripe.out_of_order | skipped |" in text
+    assert "stripe.replay: unverified —" in text
+    assert "stripe.out_of_order: skipped —" in text
     assert "1 skipped" in text
     assert "1 unverified" in text
 
