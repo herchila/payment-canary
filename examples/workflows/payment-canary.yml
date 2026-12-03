@@ -22,3 +22,6 @@ jobs:
           state-url: ${{ secrets.STATE_URL }}
           slack-webhook-url: ${{ secrets.SLACK_WEBHOOK_URL }}
           stripe-api-version: "2026-11-18.endive"
+          mp-access-token: ${{ secrets.MP_ACCESS_TOKEN }}
+          mp-webhook-secret: ${{ secrets.MP_WEBHOOK_SECRET }}
+          mp-webhook-url: ${{ secrets.MP_WEBHOOK_URL }}

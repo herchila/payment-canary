@@ -1,11 +1,14 @@
 """Checks that `payment-canary run` executes, in order.
 
-To add a check (a Mercado Pago adapter, for example), implement `Check` and
-append it here. The runner and the renderer do not need to change.
+Mercado Pago checks are appended only when `MP_ACCESS_TOKEN` is set. The runner
+and the renderer do not need to change when a check is added.
 """
 
 from payment_canary.catalog import RunCatalog
 from payment_canary.checks.base import Check
+from payment_canary.checks.mp_reconcile import MercadoPagoReconcileCheck
+from payment_canary.checks.mp_replay import MercadoPagoReplayCheck
+from payment_canary.checks.mp_roundtrip import MercadoPagoRoundtripCheck
 from payment_canary.checks.stripe_drift import StripeDriftCheck
 from payment_canary.checks.stripe_failed_deliveries import StripeFailedDeliveriesCheck
 from payment_canary.checks.stripe_out_of_order import StripeOutOfOrderCheck
@@ -23,7 +26,7 @@ def build_checks(
 ) -> list[Check]:
     active_clock = clock or SystemClock()
     shared = catalog if catalog is not None else RunCatalog()
-    return [
+    checks: list[Check] = [
         StripeRoundtripCheck(
             settings.stripe,
             clock=active_clock,
@@ -35,3 +38,12 @@ def build_checks(
         StripeFailedDeliveriesCheck(settings, clock=active_clock),
         StripeDriftCheck(settings, clock=active_clock),
     ]
+    if settings.mp.enabled:
+        checks.extend(
+            [
+                MercadoPagoRoundtripCheck(settings, clock=active_clock, catalog=shared),
+                MercadoPagoReplayCheck(settings, clock=active_clock, catalog=shared),
+                MercadoPagoReconcileCheck(settings, clock=active_clock),
+            ]
+        )
+    return checks

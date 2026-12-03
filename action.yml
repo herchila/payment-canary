@@ -1,5 +1,7 @@
 name: Payment canary
-description: Run payment-canary against Stripe. Use a test key for anything that creates a payment.
+description: >
+  Run payment-canary. Mercado Pago checks run only when mp-access-token is set.
+  Use a Stripe test key and a Mercado Pago TEST- token for anything that creates a payment.
 
 inputs:
   stripe-api-key:
@@ -57,6 +59,20 @@ inputs:
     description: PAYMENT_CANARY_EXPECTED_STATUS.
     required: false
     default: "succeeded"
+  mp-access-token:
+    description: >
+      MP_ACCESS_TOKEN. Optional. When empty, Mercado Pago checks are not run.
+      A payment is created only when this is a TEST- token.
+    required: false
+    default: ""
+  mp-webhook-secret:
+    description: MP_WEBHOOK_SECRET. Optional. Required by mp replay when the token is set.
+    required: false
+    default: ""
+  mp-webhook-url:
+    description: MP_WEBHOOK_URL. Optional http(s) URL. Required by mp replay when the token is set.
+    required: false
+    default: ""
 
 runs:
   using: composite
@@ -84,6 +100,9 @@ runs:
         PAYMENT_CANARY_EVENT_ID: ${{ inputs.event-id }}
         PAYMENT_CANARY_PAYMENT_INTENT_ID: ${{ inputs.payment-intent-id }}
         PAYMENT_CANARY_EXPECTED_STATUS: ${{ inputs.expected-status }}
+        MP_ACCESS_TOKEN: ${{ inputs.mp-access-token }}
+        MP_WEBHOOK_SECRET: ${{ inputs.mp-webhook-secret }}
+        MP_WEBHOOK_URL: ${{ inputs.mp-webhook-url }}
       run: |
         uv sync --locked --all-groups
         uv run payment-canary run
