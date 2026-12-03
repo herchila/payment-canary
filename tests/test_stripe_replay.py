@@ -82,8 +82,10 @@ def test_replay_without_state_url_does_not_check_idempotency() -> None:
         respx.post(WEBHOOK_URL).mock(return_value=httpx.Response(204))
         result = StripeReplayCheck(_settings(), clock=FakeClock(), now=_now).run()
         state_calls = [call for call in respx.calls if "state.test" in str(call.request.url)]
-    assert result.ok is True
-    assert "idempotency was not checked" in result.detail
+    assert result.ok is False
+    assert result.unverified is True
+    assert result.status == "unverified"
+    assert "idempotency is unverified" in result.detail
     assert state_calls == []
 
 
@@ -169,7 +171,8 @@ def test_replay_of_an_event_id_uses_live_read_and_allows_rk_live() -> None:
             now=_now,
         ).run()
         posts = [call for call in respx.calls if call.request.method == "POST"]
-    assert result.ok is True
+    assert result.unverified is True
+    assert result.status == "unverified"
     assert posts
     assert all(call.request.url.host == "webhook.test" for call in posts)
 
@@ -224,7 +227,12 @@ def test_run_creates_one_payment_and_skips_out_of_order_without_state() -> None:
     with respx.mock:
         install()
         respx.post(WEBHOOK_URL).mock(return_value=httpx.Response(200))
-        code = run_checks(_settings(), clock=FakeClock(), env={}, stdout=output)
+        code = run_checks(
+            _settings(PAYMENT_CANARY_STRIPE_API_VERSION="2026-11-18.endive"),
+            clock=FakeClock(),
+            env={},
+            stdout=output,
+        )
         creates = [
             call
             for call in respx.calls
@@ -235,8 +243,10 @@ def test_run_creates_one_payment_and_skips_out_of_order_without_state() -> None:
     assert len(creates) == 1
     assert len(webhooks) == 2
     text = output.getvalue()
+    assert "| stripe.replay | unverified |" in text
     assert "| stripe.out_of_order | skipped |" in text
     assert "1 skipped" in text
+    assert "1 unverified" in text
 
 
 def _now() -> float:

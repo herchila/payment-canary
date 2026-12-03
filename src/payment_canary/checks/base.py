@@ -14,3 +14,7 @@ class Check(Protocol):
 
 class CheckFailure(Exception):
     """Expected failure. The message is the detail shown in the report."""
+
+
+class CheckUnverified(Exception):
+    """The check ran, but the outcome is not verified. This is not a failure."""

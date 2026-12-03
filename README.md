@@ -1,6 +1,6 @@
 # payment-canary
 
-Payment canary for CI. This version runs a Stripe test-mode round trip: it creates and confirms a PaymentIntent with `pm_card_visa`, finds the `payment_intent.succeeded` event, and waits until `pending_webhooks` is 0.
+Payment canary for CI. It creates a test PaymentIntent, replays and reorders the signed webhook, and checks recent failed deliveries and webhook API-version drift.
 
 There is no server and no database. Configuration comes from environment variables.
 
@@ -18,9 +18,9 @@ uv run payment-canary stripe roundtrip
 uv run payment-canary run
 ```
 
-`stripe roundtrip` runs only that check. `stripe replay` signs an event and POSTs it twice. `stripe out-of-order` sends `payment_intent.succeeded` before `payment_intent.created`. `run` runs every available check.
+`stripe roundtrip` creates and confirms a test PaymentIntent. `stripe replay` signs an event and POSTs it twice. `stripe out-of-order` sends `payment_intent.succeeded` before `payment_intent.created`. `stripe failed-deliveries` lists the last 24 hours of events whose delivery failed or is still pending past the timeout. `stripe drift` compares a webhook endpoint's `api_version` with `PAYMENT_CANARY_STRIPE_API_VERSION`. `run` runs every check.
 
-Use a test key (`sk_test_` or `rk_test_`) for anything that creates a payment. If the key is `sk_live_` or `rk_live_`, that command exits with a non-zero status and does not call Stripe.
+Use a test key (`sk_test_` or `rk_test_`) for anything that creates a payment. `sk_live_` and `rk_live_` are rejected before that call. `stripe failed-deliveries` and `stripe drift` only read: they accept `rk_live_`, `rk_test_`, and `sk_test_`, and still reject `sk_live_`.
 
 ## Environment variables
 
@@ -38,6 +38,8 @@ Use a test key (`sk_test_` or `rk_test_`) for anything that creates a payment. I
 | `PAYMENT_CANARY_EVENT_ID` | — | Optional event to replay instead of the one from the round trip. |
 | `PAYMENT_CANARY_PAYMENT_INTENT_ID` | — | Optional PaymentIntent for the out-of-order check. |
 | `PAYMENT_CANARY_EXPECTED_STATUS` | `succeeded` | Status out-of-order expects from `STATE_URL`. |
+| `PAYMENT_CANARY_STRIPE_API_VERSION` | — | API version the drift check expects on the webhook endpoint. |
+| `SLACK_WEBHOOK_URL` | — | Optional https Slack incoming webhook. A short summary is posted. The URL is not logged. |
 
 ### STATE_URL
 
@@ -47,11 +49,23 @@ Use a test key (`sk_test_` or `rk_test_`) for anything that creates a payment. I
 {"status": "succeeded", "count": 1}
 ```
 
-`status` is the latest stored state for that ref. `count` is how many times the ref was recorded. Replay requires `count` 1. Out-of-order requires `status` to equal `PAYMENT_CANARY_EXPECTED_STATUS`. The URL must be http or https. Without `STATE_URL`, replay still checks that both webhook responses are 2xx and says idempotency was not checked. Out-of-order is reported as skipped and does not send events.
+`status` is the latest stored state for that ref. `count` is how many times the ref was recorded. Replay requires `count` 1. Out-of-order requires `status` to equal `PAYMENT_CANARY_EXPECTED_STATUS`. The URL must be http or https. Without `STATE_URL`, replay still requires both webhook responses to be 2xx and is reported as `unverified` (not a pass and not a failure). Out-of-order is reported as skipped and does not send events. Skipped and unverified results do not by themselves make the process exit non-zero.
+
+### Webhook delivery count
+
+`pending_webhooks` counts every endpoint on the account, including Connect or app endpoints that do not appear when you list webhook endpoints. Run the canary on a test account whose only endpoint is the receiver.
+
+If `WEBHOOK_URL` matches exactly one enabled endpoint and another enabled endpoint exists, the round trip does not treat `pending_webhooks == 0` as success. It reads `webhook_deliveries` on the event (requested with `expand[]=webhook_deliveries`). Each row has `webhook_endpoint` and `status` (`succeeded`, `pending`, or `failed`). Success is that endpoint's status `succeeded`, even when other endpoints are still pending. If those rows are absent, the check fails instead of guessing from the account-wide count. Stripe's documented Event object does not include per-endpoint delivery rows; Workbench shows them. The canary reads the rows when the API returns them.
+
+### GitHub Action
+
+`action.yml` is a composite action. `examples/workflows/payment-canary.yml` runs it every 30 minutes and passes secrets as inputs. Check out this repository, then use `./`.
 
 ## Output
 
-If `GITHUB_STEP_SUMMARY` is set, the markdown report is appended to that file. Otherwise it is printed to stdout. The process exits with a non-zero status when any check fails or the report cannot be written.
+If `GITHUB_STEP_SUMMARY` is set, the markdown report is appended to that file. Otherwise it is printed to stdout. If `SLACK_WEBHOOK_URL` is set, a short summary is posted there. The process exits with a non-zero status when any check fails, the Slack post fails, or the report cannot be written. Skipped and unverified rows are shown and do not fail the process.
+
+Stripe reads, and the PaymentIntent create and confirm calls (those send idempotency keys), use `max_network_retries=2`.
 
 ## Tests
 

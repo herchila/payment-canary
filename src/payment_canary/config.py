@@ -33,6 +33,7 @@ class StripeSettings:
     timeout_seconds: float
     poll_interval_seconds: float
     http_timeout_seconds: float
+    api_version: str
 
 
 @dataclass(frozen=True)
@@ -49,6 +50,7 @@ class WebhookSettings:
 class Settings:
     stripe: StripeSettings
     webhook: WebhookSettings
+    slack_webhook_url: str
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> "Settings":
@@ -76,6 +78,7 @@ class Settings:
                     default=DEFAULT_HTTP_TIMEOUT_SECONDS,
                     maximum=MAX_HTTP_TIMEOUT_SECONDS,
                 ),
+                api_version=source.get("PAYMENT_CANARY_STRIPE_API_VERSION", "").strip(),
             ),
             webhook=WebhookSettings(
                 url=source.get("WEBHOOK_URL", "").strip(),
@@ -85,6 +88,7 @@ class Settings:
                 payment_intent_id=source.get("PAYMENT_CANARY_PAYMENT_INTENT_ID", "").strip(),
                 expected_status=_expected_status(source.get("PAYMENT_CANARY_EXPECTED_STATUS")),
             ),
+            slack_webhook_url=source.get("SLACK_WEBHOOK_URL", "").strip(),
         )
 
 

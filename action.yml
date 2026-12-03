@@ -1,0 +1,89 @@
+name: Payment canary
+description: Run payment-canary against Stripe. Use a test key for anything that creates a payment.
+
+inputs:
+  stripe-api-key:
+    description: Stripe API key passed as STRIPE_API_KEY. Do not use sk_live_.
+    required: true
+  webhook-url:
+    description: WEBHOOK_URL. Must be http or https.
+    required: false
+    default: ""
+  stripe-webhook-secret:
+    description: STRIPE_WEBHOOK_SECRET (whsec_...).
+    required: false
+    default: ""
+  state-url:
+    description: STATE_URL. Optional idempotency and final-state endpoint.
+    required: false
+    default: ""
+  slack-webhook-url:
+    description: SLACK_WEBHOOK_URL. Optional https Slack incoming webhook.
+    required: false
+    default: ""
+  stripe-api-version:
+    description: PAYMENT_CANARY_STRIPE_API_VERSION pinned for the drift check.
+    required: false
+    default: ""
+  amount:
+    description: PAYMENT_CANARY_AMOUNT in minor units.
+    required: false
+    default: "50"
+  currency:
+    description: PAYMENT_CANARY_CURRENCY.
+    required: false
+    default: "usd"
+  timeout-seconds:
+    description: PAYMENT_CANARY_TIMEOUT_SECONDS.
+    required: false
+    default: "60"
+  poll-interval-seconds:
+    description: PAYMENT_CANARY_POLL_INTERVAL_SECONDS.
+    required: false
+    default: "2"
+  http-timeout-seconds:
+    description: PAYMENT_CANARY_HTTP_TIMEOUT_SECONDS.
+    required: false
+    default: "20"
+  event-id:
+    description: PAYMENT_CANARY_EVENT_ID. Optional replay target.
+    required: false
+    default: ""
+  payment-intent-id:
+    description: PAYMENT_CANARY_PAYMENT_INTENT_ID. Optional out-of-order target.
+    required: false
+    default: ""
+  expected-status:
+    description: PAYMENT_CANARY_EXPECTED_STATUS.
+    required: false
+    default: "succeeded"
+
+runs:
+  using: composite
+  steps:
+    - name: Install uv and Python 3.12
+      uses: astral-sh/setup-uv@v7
+      with:
+        python-version: "3.12"
+
+    - name: Run payment-canary
+      shell: bash
+      working-directory: ${{ github.workspace }}
+      env:
+        STRIPE_API_KEY: ${{ inputs.stripe-api-key }}
+        WEBHOOK_URL: ${{ inputs.webhook-url }}
+        STRIPE_WEBHOOK_SECRET: ${{ inputs.stripe-webhook-secret }}
+        STATE_URL: ${{ inputs.state-url }}
+        SLACK_WEBHOOK_URL: ${{ inputs.slack-webhook-url }}
+        PAYMENT_CANARY_STRIPE_API_VERSION: ${{ inputs.stripe-api-version }}
+        PAYMENT_CANARY_AMOUNT: ${{ inputs.amount }}
+        PAYMENT_CANARY_CURRENCY: ${{ inputs.currency }}
+        PAYMENT_CANARY_TIMEOUT_SECONDS: ${{ inputs.timeout-seconds }}
+        PAYMENT_CANARY_POLL_INTERVAL_SECONDS: ${{ inputs.poll-interval-seconds }}
+        PAYMENT_CANARY_HTTP_TIMEOUT_SECONDS: ${{ inputs.http-timeout-seconds }}
+        PAYMENT_CANARY_EVENT_ID: ${{ inputs.event-id }}
+        PAYMENT_CANARY_PAYMENT_INTENT_ID: ${{ inputs.payment-intent-id }}
+        PAYMENT_CANARY_EXPECTED_STATUS: ${{ inputs.expected-status }}
+      run: |
+        uv sync --locked --all-groups
+        uv run payment-canary run
