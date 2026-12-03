@@ -5,6 +5,9 @@ import sys
 
 import typer
 
+from payment_canary.checks.mp_reconcile import MercadoPagoReconcileCheck
+from payment_canary.checks.mp_replay import MercadoPagoReplayCheck
+from payment_canary.checks.mp_roundtrip import MercadoPagoRoundtripCheck
 from payment_canary.checks.stripe_drift import StripeDriftCheck
 from payment_canary.checks.stripe_failed_deliveries import StripeFailedDeliveriesCheck
 from payment_canary.checks.stripe_out_of_order import StripeOutOfOrderCheck
@@ -27,6 +30,12 @@ stripe_app = typer.Typer(
     add_completion=False,
 )
 app.add_typer(stripe_app, name="stripe")
+mp_app = typer.Typer(
+    help="Mercado Pago checks.",
+    no_args_is_help=True,
+    add_completion=False,
+)
+app.add_typer(mp_app, name="mp")
 
 
 def _settings() -> Settings:
@@ -96,9 +105,33 @@ def stripe_drift() -> None:
     raise typer.Exit(code=code)
 
 
+@mp_app.command("roundtrip")
+def mp_roundtrip() -> None:
+    """Create an approved Mercado Pago test payment with a unique external_reference."""
+    settings = _settings()
+    code = run_checks(settings, checks=[MercadoPagoRoundtripCheck(settings)])
+    raise typer.Exit(code=code)
+
+
+@mp_app.command("replay")
+def mp_replay() -> None:
+    """Sign one Mercado Pago notification and POST it twice to the webhook."""
+    settings = _settings()
+    code = run_checks(settings, checks=[MercadoPagoReplayCheck(settings)])
+    raise typer.Exit(code=code)
+
+
+@mp_app.command("reconcile")
+def mp_reconcile() -> None:
+    """Match payments from the last 24 hours against STATE_URL."""
+    settings = _settings()
+    code = run_checks(settings, checks=[MercadoPagoReconcileCheck(settings)])
+    raise typer.Exit(code=code)
+
+
 @app.command("run")
 def run() -> None:
-    """Run every available check."""
+    """Run every available check. Mercado Pago checks run only when MP_ACCESS_TOKEN is set."""
     settings = _settings()
     code = run_checks(settings)
     raise typer.Exit(code=code)

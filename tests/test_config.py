@@ -23,6 +23,10 @@ def test_defaults() -> None:
     assert settings.webhook.expected_status == "succeeded"
     assert settings.stripe.api_version == ""
     assert settings.slack_webhook_url == ""
+    assert settings.mp.access_token == ""
+    assert settings.mp.webhook_secret == ""
+    assert settings.mp.webhook_url == ""
+    assert settings.mp.enabled is False
 
 
 def test_overrides() -> None:

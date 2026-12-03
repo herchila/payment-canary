@@ -1,6 +1,16 @@
 """STATE_URL contract.
 
-`GET {STATE_URL}?provider=stripe&ref={payment_intent_id}` returns JSON:
+Stripe:
+
+`GET {STATE_URL}?provider=stripe&ref={payment_intent_id}`
+
+Mercado Pago:
+
+`GET {STATE_URL}?provider=mercadopago&ref={external_reference}`
+
+For Mercado Pago, `ref` is the payment's `external_reference`. The webhook
+notification's `data.id` is the Mercado Pago payment id, which is a different
+value. The response is JSON:
 
 ```json
 {"status": "succeeded", "count": 1}

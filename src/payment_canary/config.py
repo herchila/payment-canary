@@ -47,10 +47,24 @@ class WebhookSettings:
 
 
 @dataclass(frozen=True)
+class MercadoPagoSettings:
+    access_token: str
+    webhook_secret: str
+    webhook_url: str
+    payment_id: str
+    external_reference: str
+
+    @property
+    def enabled(self) -> bool:
+        return bool(self.access_token.strip())
+
+
+@dataclass(frozen=True)
 class Settings:
     stripe: StripeSettings
     webhook: WebhookSettings
     slack_webhook_url: str
+    mp: MercadoPagoSettings
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> "Settings":
@@ -89,6 +103,13 @@ class Settings:
                 expected_status=_expected_status(source.get("PAYMENT_CANARY_EXPECTED_STATUS")),
             ),
             slack_webhook_url=source.get("SLACK_WEBHOOK_URL", "").strip(),
+            mp=MercadoPagoSettings(
+                access_token=source.get("MP_ACCESS_TOKEN", "").strip(),
+                webhook_secret=source.get("MP_WEBHOOK_SECRET", "").strip(),
+                webhook_url=source.get("MP_WEBHOOK_URL", "").strip(),
+                payment_id=source.get("MP_PAYMENT_ID", "").strip(),
+                external_reference=source.get("MP_EXTERNAL_REFERENCE", "").strip(),
+            ),
         )
 
 
