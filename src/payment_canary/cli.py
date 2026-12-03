@@ -1,4 +1,4 @@
-"""CLI de payment-canary."""
+"""payment-canary command line."""
 
 import os
 import sys
@@ -13,12 +13,12 @@ from payment_canary.runner import run_checks
 
 app = typer.Typer(
     name="payment-canary",
-    help="Canario de pagos para CI.",
+    help="Payment canary for CI.",
     no_args_is_help=True,
     add_completion=False,
 )
 stripe_app = typer.Typer(
-    help="Checks de Stripe.",
+    help="Stripe checks.",
     no_args_is_help=True,
     add_completion=False,
 )
@@ -47,14 +47,14 @@ def _report_config_error(exc: ConfigError) -> None:
     try:
         emit_report(report, env=os.environ, stdout=sys.stdout)
     except OSError as write_error:
-        sys.stderr.write(f"No se pudo escribir el reporte en GITHUB_STEP_SUMMARY: {write_error}\n")
+        sys.stderr.write(f"Could not write the report to GITHUB_STEP_SUMMARY: {write_error}\n")
         sys.stdout.write(report)
     typer.echo(str(exc), err=True)
 
 
 @stripe_app.command("roundtrip")
 def stripe_roundtrip() -> None:
-    """Crea y confirma un PaymentIntent de test y espera pending_webhooks=0."""
+    """Create and confirm a test PaymentIntent and wait until pending_webhooks is 0."""
     settings = _settings()
     code = run_checks(settings, checks=[StripeRoundtripCheck(settings.stripe)])
     raise typer.Exit(code=code)
@@ -62,7 +62,7 @@ def stripe_roundtrip() -> None:
 
 @app.command("run")
 def run() -> None:
-    """Corre todos los checks disponibles."""
+    """Run every available check."""
     settings = _settings()
     code = run_checks(settings)
     raise typer.Exit(code=code)

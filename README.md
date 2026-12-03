@@ -1,41 +1,41 @@
 # payment-canary
 
-Canario de pagos para CI. Esta versión corre un round-trip de Stripe en modo test: crea y confirma un PaymentIntent con `pm_card_visa`, busca el evento `payment_intent.succeeded` y espera a que `pending_webhooks` llegue a 0.
+Payment canary for CI. This version runs a Stripe test-mode round trip: it creates and confirms a PaymentIntent with `pm_card_visa`, finds the `payment_intent.succeeded` event, and waits until `pending_webhooks` is 0.
 
-No hay servidor ni base de datos. La configuración entra por variables de entorno.
+There is no server and no database. Configuration comes from environment variables.
 
-## Requisitos
+## Requirements
 
 - Python 3.12
 - [uv](https://docs.astral.sh/uv/)
 
-## Uso local
+## Local use
 
 ```bash
 uv sync --locked --all-groups
-export STRIPE_API_KEY=sk_test_reemplazar
+export STRIPE_API_KEY=sk_test_replace_me
 uv run payment-canary stripe roundtrip
 uv run payment-canary run
 ```
 
-`stripe roundtrip` corre solo ese check. `run` corre todos los checks disponibles (hoy es el mismo).
+`stripe roundtrip` runs only that check. `run` runs every available check (today that is the same check).
 
-Usá una clave de test (`sk_test_` o `rk_test_`). Si la clave es `sk_live_` o `rk_live_`, el comando termina con código distinto de 0 y no llama a Stripe.
+Use a test key (`sk_test_` or `rk_test_`). If the key is `sk_live_` or `rk_live_`, the command exits with a non-zero status and does not call Stripe.
 
-## Variables de entorno
+## Environment variables
 
-| Variable | Default | Descripción |
+| Variable | Default | Description |
 | --- | --- | --- |
-| `STRIPE_API_KEY` | — | Clave de test. Obligatoria para crear pagos. |
-| `PAYMENT_CANARY_AMOUNT` | `50` | Importe en la unidad mínima de la moneda. Entero entre 1 y 2000. |
-| `PAYMENT_CANARY_CURRENCY` | `usd` | Código ISO 4217 de 3 letras, en minúsculas. |
-| `PAYMENT_CANARY_TIMEOUT_SECONDS` | `60` | Tiempo máximo de polling del evento y de `pending_webhooks`. |
-| `PAYMENT_CANARY_POLL_INTERVAL_SECONDS` | `2` | Espera entre consultas. |
-| `PAYMENT_CANARY_HTTP_TIMEOUT_SECONDS` | `20` | Timeout de cada request HTTP. |
+| `STRIPE_API_KEY` | — | Test key. Required to create payments. |
+| `PAYMENT_CANARY_AMOUNT` | `50` | Amount in the currency's minor unit. Integer from 1 to 2000. |
+| `PAYMENT_CANARY_CURRENCY` | `usd` | 3-letter ISO 4217 code, lowercase. |
+| `PAYMENT_CANARY_TIMEOUT_SECONDS` | `60` | Maximum time to poll for the event and for `pending_webhooks`. |
+| `PAYMENT_CANARY_POLL_INTERVAL_SECONDS` | `2` | Delay between polls. |
+| `PAYMENT_CANARY_HTTP_TIMEOUT_SECONDS` | `20` | Timeout for each HTTP request. |
 
-## Salida
+## Output
 
-Si `GITHUB_STEP_SUMMARY` está definida, el reporte markdown se agrega a ese archivo. Si no, se imprime por stdout. El proceso termina con código distinto de 0 cuando algún check falla o el reporte no se puede escribir.
+If `GITHUB_STEP_SUMMARY` is set, the markdown report is appended to that file. Otherwise it is printed to stdout. The process exits with a non-zero status when any check fails or the report cannot be written.
 
 ## Tests
 
@@ -45,8 +45,8 @@ uv run ruff format --check .
 uv run pytest
 ```
 
-Los tests no usan la red: mockean la API de Stripe con respx.
+Tests do not use the network: they mock the Stripe API with respx.
 
-## Licencia
+## License
 
 MIT. Copyright (c) 2026 Hernán Chilabert.

@@ -1,4 +1,4 @@
-"""Respuestas mínimas de la API de Stripe para los tests. No hay claves reales."""
+"""Minimal Stripe API responses for tests. There are no real keys."""
 
 import re
 from collections.abc import Callable

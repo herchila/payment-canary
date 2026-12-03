@@ -11,7 +11,7 @@ dist/
 *.egg
 pip-wheel-metadata/
 
-# Entornos y herramientas
+# Environments and tools
 .venv/
 venv/
 env/
@@ -23,11 +23,11 @@ htmlcov/
 .tox/
 .nox/
 
-# Secretos locales. Nunca commitear claves.
+# Local secrets. Never commit keys.
 .env
 .env.*
 !.env.example
 
-# uv guarda el lockfile; no ignorar uv.lock
+# uv.lock is committed; do not ignore it.
 *.log
 .DS_Store

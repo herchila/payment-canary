@@ -1,4 +1,4 @@
-"""Resultado de un check. Lo consumen el runner y el renderer."""
+"""Check result consumed by the runner and the renderer."""
 
 from dataclasses import dataclass
 

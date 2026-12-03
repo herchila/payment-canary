@@ -1,4 +1,4 @@
-"""Ejecuta checks y emite el reporte. El código de salida es 0 solo si todos pasan."""
+"""Run checks and emit the report. The exit code is 0 only when every check passes."""
 
 import os
 import sys
@@ -29,7 +29,7 @@ def run_checks(
             CheckResult(
                 name="checks",
                 ok=False,
-                detail="No se ejecutó ningún check.",
+                detail="No checks ran.",
                 duration_seconds=0.0,
             )
         ]
@@ -39,7 +39,7 @@ def run_checks(
     try:
         emit_report(report, env=environment, stdout=output)
     except OSError as exc:
-        sys.stderr.write(f"No se pudo escribir el reporte en GITHUB_STEP_SUMMARY: {exc}\n")
+        sys.stderr.write(f"Could not write the report to GITHUB_STEP_SUMMARY: {exc}\n")
         output.write(report)
         return 1
     if any(not result.ok for result in results):
@@ -55,7 +55,7 @@ def _run_one(check: Check) -> CheckResult:
         return CheckResult(
             name=getattr(check, "name", "check"),
             ok=False,
-            detail=f"Error inesperado: {type(exc).__name__}: {exc}",
+            detail=f"Unexpected error: {type(exc).__name__}: {exc}",
             duration_seconds=max(0.0, time.monotonic() - started),
         )
     if isinstance(result, CheckResult):
@@ -63,6 +63,6 @@ def _run_one(check: Check) -> CheckResult:
     return CheckResult(
         name=getattr(check, "name", "check"),
         ok=False,
-        detail="El check no devolvió un CheckResult.",
+        detail="The check did not return a CheckResult.",
         duration_seconds=max(0.0, time.monotonic() - started),
     )

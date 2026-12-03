@@ -1,4 +1,4 @@
-"""Configuración por variables de entorno."""
+"""Configuration from environment variables."""
 
 import math
 import os
@@ -21,7 +21,7 @@ _CURRENCY = re.compile(r"[a-z]{3}")
 
 
 class ConfigError(Exception):
-    """La configuración no se puede usar. El mensaje es público."""
+    """The configuration cannot be used. The message is safe to show."""
 
 
 @dataclass(frozen=True)
@@ -74,10 +74,10 @@ def _amount(raw: str | None) -> int:
     try:
         value = int(raw)
     except ValueError as exc:
-        raise ConfigError(f"PAYMENT_CANARY_AMOUNT debe ser un entero. Recibido: {raw!r}.") from exc
+        raise ConfigError(f"PAYMENT_CANARY_AMOUNT must be an integer. Got: {raw!r}.") from exc
     if value < 1 or value > MAX_AMOUNT:
         raise ConfigError(
-            f"PAYMENT_CANARY_AMOUNT debe estar entre 1 y {MAX_AMOUNT} (unidad mínima)."
+            f"PAYMENT_CANARY_AMOUNT must be between 1 and {MAX_AMOUNT} (minor units)."
         )
     return value
 
@@ -87,7 +87,7 @@ def _currency(raw: str | None) -> str:
         return DEFAULT_CURRENCY
     value = raw.strip().lower()
     if _CURRENCY.fullmatch(value) is None:
-        raise ConfigError("PAYMENT_CANARY_CURRENCY debe ser un código ISO de 3 letras.")
+        raise ConfigError("PAYMENT_CANARY_CURRENCY must be a 3-letter ISO code.")
     return value
 
 
@@ -97,7 +97,7 @@ def _bounded_float(name: str, raw: str | None, *, default: float, maximum: float
     try:
         value = float(raw)
     except ValueError as exc:
-        raise ConfigError(f"{name} debe ser un número. Recibido: {raw!r}.") from exc
+        raise ConfigError(f"{name} must be a number. Got: {raw!r}.") from exc
     if not math.isfinite(value) or value <= 0 or value > maximum:
-        raise ConfigError(f"{name} debe ser mayor que 0 y como máximo {maximum:g}.")
+        raise ConfigError(f"{name} must be greater than 0 and at most {maximum:g}.")
     return value

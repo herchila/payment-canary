@@ -1,8 +1,8 @@
-"""Round-trip de Stripe en modo test.
+"""Stripe test-mode round trip.
 
-Crea un PaymentIntent, lo confirma con `pm_card_visa`, busca el evento
-`payment_intent.succeeded` de ese pago y lo consulta hasta que
-`pending_webhooks` es 0. La clave se valida antes de abrir cualquier conexión.
+Creates a PaymentIntent, confirms it with `pm_card_visa`, finds the
+`payment_intent.succeeded` event for that payment, and retrieves it until
+`pending_webhooks` is 0. The key is validated before any connection is opened.
 """
 
 import asyncio
@@ -89,9 +89,7 @@ class StripeRoundtripCheck:
         confirmed_id = _require_id(confirmed, "PaymentIntent")
         if getattr(confirmed, "status", None) != "succeeded":
             status = getattr(confirmed, "status", None)
-            raise CheckFailure(
-                f"PaymentIntent {confirmed_id} no quedó succeeded (estado: {status})."
-            )
+            raise CheckFailure(f"PaymentIntent {confirmed_id} did not succeed (status: {status}).")
 
         deadline = self._clock.monotonic() + self._stripe.timeout_seconds
         created_gte = int(self._now()) - CREATED_LOOKBACK_SECONDS
@@ -99,7 +97,7 @@ class StripeRoundtripCheck:
         event = self._wait_until_delivered(client, event_id, confirmed_id, deadline, api_key)
         return (
             f"PaymentIntent {confirmed_id} succeeded; "
-            f"evento {event.id} con pending_webhooks=0 (run_id={self._run_id})."
+            f"event {event.id} with pending_webhooks=0 (run_id={self._run_id})."
         )
 
     def _create(self, client: stripe.StripeClient, api_key: str) -> Any:
@@ -119,7 +117,8 @@ class StripeRoundtripCheck:
             )
         except stripe.StripeError as exc:
             raise CheckFailure(
-                "Error de Stripe al crear el PaymentIntent: " + _public_stripe_error(exc, api_key)
+                "Stripe error while creating the PaymentIntent: "
+                + _public_stripe_error(exc, api_key)
             ) from exc
 
     def _confirm(self, client: stripe.StripeClient, payment_id: str, api_key: str) -> Any:
@@ -131,7 +130,7 @@ class StripeRoundtripCheck:
             )
         except stripe.StripeError as exc:
             raise CheckFailure(
-                f"Error de Stripe al confirmar el PaymentIntent {payment_id}: "
+                f"Stripe error while confirming PaymentIntent {payment_id}: "
                 + _public_stripe_error(exc, api_key)
             ) from exc
 
@@ -146,12 +145,12 @@ class StripeRoundtripCheck:
         while True:
             found = self._find_event(client, payment_id, created_gte, api_key)
             if found is not None:
-                _ensure_test_mode(found, "Evento")
-                return _require_id(found, "Evento")
+                _ensure_test_mode(found, "Event")
+                return _require_id(found, "Event")
             if not self._wait(deadline):
                 raise CheckFailure(
-                    f"No apareció el evento {EVENT_TYPE} para {payment_id} "
-                    f"dentro de {self._stripe.timeout_seconds:g}s."
+                    f"Event {EVENT_TYPE} for {payment_id} did not appear "
+                    f"within {self._stripe.timeout_seconds:g}s."
                 )
 
     def _wait_until_delivered(
@@ -164,14 +163,14 @@ class StripeRoundtripCheck:
     ) -> Any:
         while True:
             event = self._retrieve_event(client, event_id, api_key)
-            _ensure_test_mode(event, "Evento")
+            _ensure_test_mode(event, "Event")
             pending = _pending_webhooks(event)
             if pending == 0:
                 return event
             if not self._wait(deadline):
                 raise CheckFailure(
-                    f"Timeout de {self._stripe.timeout_seconds:g}s con "
-                    f"pending_webhooks={pending} para el evento {event_id} "
+                    f"Timeout of {self._stripe.timeout_seconds:g}s with "
+                    f"pending_webhooks={pending} for event {event_id} "
                     f"(PaymentIntent {payment_id})."
                 )
 
@@ -216,7 +215,7 @@ class StripeRoundtripCheck:
             return client.v1.events.list(params)
         except stripe.StripeError as exc:
             raise CheckFailure(
-                "Error de Stripe al listar eventos: " + _public_stripe_error(exc, api_key)
+                "Stripe error while listing events: " + _public_stripe_error(exc, api_key)
             ) from exc
 
     def _retrieve_event(self, client: stripe.StripeClient, event_id: str, api_key: str) -> Any:
@@ -224,7 +223,7 @@ class StripeRoundtripCheck:
             return client.v1.events.retrieve(event_id)
         except stripe.StripeError as exc:
             raise CheckFailure(
-                f"Error de Stripe al consultar el evento {event_id}: "
+                f"Stripe error while retrieving event {event_id}: "
                 + _public_stripe_error(exc, api_key)
             ) from exc
 
@@ -250,15 +249,13 @@ def _close_http_client(http_client: Any) -> None:
 def _ensure_test_mode(obj: Any, kind: str) -> None:
     if getattr(obj, "livemode", None) is True:
         identifier = getattr(obj, "id", "")
-        raise CheckFailure(
-            f"{kind} {identifier} está en livemode. payment-canary abortó sin seguir."
-        )
+        raise CheckFailure(f"{kind} {identifier} is livemode. payment-canary stopped.")
 
 
 def _require_id(obj: Any, kind: str) -> str:
     value = getattr(obj, "id", None)
     if not isinstance(value, str) or not value:
-        raise CheckFailure(f"{kind} sin id en la respuesta de Stripe.")
+        raise CheckFailure(f"{kind} has no id in the Stripe response.")
     return value
 
 
@@ -275,12 +272,12 @@ def _pending_webhooks(event: Any) -> int:
     value = getattr(event, "pending_webhooks", None)
     if isinstance(value, bool) or not isinstance(value, int):
         identifier = getattr(event, "id", "")
-        raise CheckFailure(f"Evento {identifier} no trajo pending_webhooks numérico.")
+        raise CheckFailure(f"Event {identifier} did not include a numeric pending_webhooks.")
     return value
 
 
 def _public_stripe_error(exc: BaseException, api_key: str) -> str:
     message = " ".join(str(exc).split())
     if api_key:
-        message = message.replace(api_key, "[redactada]")
+        message = message.replace(api_key, "[redacted]")
     return message[:500]

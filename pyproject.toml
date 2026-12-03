@@ -1,7 +1,7 @@
 [project]
 name = "payment-canary"
 version = "0.1.0"
-description = "Canario de pagos para CI. Round-trip de Stripe en modo test."
+description = "Payment canary for CI. Stripe test-mode round trip."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]

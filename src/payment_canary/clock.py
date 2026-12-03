@@ -1,4 +1,4 @@
-"""Reloj inyectable para que el polling se pueda testear sin esperas reales."""
+"""Injectable clock so polling tests do not wait on real time."""
 
 import time
 from typing import Protocol
@@ -6,10 +6,10 @@ from typing import Protocol
 
 class Clock(Protocol):
     def monotonic(self) -> float:
-        """Segundos monotónicos."""
+        """Monotonic seconds."""
 
     def sleep(self, seconds: float) -> None:
-        """Espera `seconds` segundos."""
+        """Sleep for `seconds` seconds."""
 
 
 class SystemClock:

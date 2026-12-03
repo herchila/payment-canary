@@ -125,7 +125,7 @@ def test_timeout_reports_remaining_pending_webhooks() -> None:
     assert "pending_webhooks=4" in result.detail
     assert "evt_test_123" in result.detail
     assert "pi_test_123" in result.detail
-    assert "Timeout de 3s" in result.detail
+    assert "Timeout of 3s" in result.detail
     assert clock.now == 3
     assert len(retrieves) == 4
 
@@ -153,7 +153,7 @@ def test_event_not_found() -> None:
         ]
 
     assert result.ok is False
-    assert "No apareció el evento payment_intent.succeeded para pi_test_123" in result.detail
+    assert "Event payment_intent.succeeded for pi_test_123 did not appear" in result.detail
     assert "3s" in result.detail
     assert retrieves == []
     assert clock.now == 3
@@ -170,7 +170,7 @@ def test_payment_that_does_not_succeed() -> None:
         event_calls = [call for call in respx.calls if call.request.method == "GET"]
 
     assert result.ok is False
-    assert "no quedó succeeded" in result.detail
+    assert "did not succeed" in result.detail
     assert "requires_payment_method" in result.detail
     assert event_calls == []
 
@@ -200,7 +200,7 @@ def test_confirm_card_error_fails_without_listing_events() -> None:
         assert not any(call.request.method == "GET" for call in respx.calls)
 
     assert result.ok is False
-    assert "confirmar" in result.detail
+    assert "confirming" in result.detail
     assert "declined" in result.detail
     assert SK_TEST not in result.detail
 
@@ -256,7 +256,7 @@ def test_live_keys_fail_before_any_http_call(api_key: str) -> None:
         assert respx.calls.call_count == 0
 
     assert result.ok is False
-    assert "rechazada" in result.detail
+    assert "rejected" in result.detail
     assert api_key not in result.detail
     prefix = "sk_live_" if api_key.startswith("sk_live_") else "rk_live_"
     assert prefix in result.detail

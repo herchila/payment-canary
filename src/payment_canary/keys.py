@@ -1,8 +1,8 @@
-"""Validación de claves de Stripe.
+"""Stripe API key validation.
 
-`PAYMENT_CREATE` (comandos que crean pagos) solo acepta `sk_test_` y `rk_test_`.
-`LIVE_READ` queda preparado para más adelante: acepta esas claves de test y
-también una clave restringida `rk_live_`. `sk_live_` se rechaza en ambos modos.
+`PAYMENT_CREATE` (commands that create payments) accepts only `sk_test_` and `rk_test_`.
+`LIVE_READ` is ready for a later command: it accepts those test keys and also a
+restricted `rk_live_` key. `sk_live_` is rejected in both modes.
 """
 
 from enum import StrEnum
@@ -18,24 +18,22 @@ class KeyPurpose(StrEnum):
 
 
 class StripeKeyError(Exception):
-    """La clave no se puede usar para el propósito pedido. El mensaje es público."""
+    """The key cannot be used for the requested purpose. The message is safe to show."""
 
 
 def validate_stripe_api_key(api_key: str, *, purpose: KeyPurpose) -> str:
-    """Devuelve la clave normalizada o lanza `StripeKeyError` sin revelar el secreto."""
+    """Return the normalized key or raise `StripeKeyError` without revealing the secret."""
     if api_key is None or not str(api_key).strip():
-        raise StripeKeyError(
-            "STRIPE_API_KEY está vacía. Definí una clave de test (sk_test_ o rk_test_)."
-        )
+        raise StripeKeyError("STRIPE_API_KEY is empty. Set a test key (sk_test_ or rk_test_).")
 
     key = _normalize(str(api_key))
     if key.startswith("sk_live_"):
         raise StripeKeyError(_live_secret_rejected(purpose))
     if purpose is KeyPurpose.PAYMENT_CREATE and key.startswith("rk_live_"):
         raise StripeKeyError(
-            "STRIPE_API_KEY rechazada (prefijo rk_live_). Este comando crea pagos y "
-            "solo acepta claves de test sk_test_ o rk_test_. Las claves sk_live_ y "
-            "rk_live_ están prohibidas para crear pagos."
+            "STRIPE_API_KEY rejected (prefix rk_live_). This command creates payments "
+            "and only accepts test keys sk_test_ or rk_test_. sk_live_ and rk_live_ "
+            "keys are not allowed to create payments."
         )
 
     allowed = _prefixes(purpose)
@@ -43,14 +41,14 @@ def validate_stripe_api_key(api_key: str, *, purpose: KeyPurpose) -> str:
     if prefix is None:
         allowed_text = ", ".join(allowed)
         raise StripeKeyError(
-            f"STRIPE_API_KEY no es válida para {purpose.value}. Prefijos aceptados: {allowed_text}."
+            f"STRIPE_API_KEY is not valid for {purpose.value}. Accepted prefixes: {allowed_text}."
         )
 
     secret = key[len(prefix) :]
     if len(secret) < _MIN_SECRET_LENGTH or not _secret_is_safe(secret):
         raise StripeKeyError(
-            "STRIPE_API_KEY tiene un formato inválido "
-            "(prefijo reconocido, secreto ausente o con espacios)."
+            "STRIPE_API_KEY has an invalid format "
+            "(recognized prefix, but the secret is missing or contains spaces)."
         )
     return key
 
@@ -60,20 +58,20 @@ def _prefixes(purpose: KeyPurpose) -> tuple[str, ...]:
         return _TEST_PREFIXES
     if purpose is KeyPurpose.LIVE_READ:
         return _LIVE_READ_PREFIXES
-    raise StripeKeyError(f"Propósito de clave desconocido: {purpose!r}.")
+    raise StripeKeyError(f"Unknown key purpose: {purpose!r}.")
 
 
 def _live_secret_rejected(purpose: KeyPurpose) -> str:
     if purpose is KeyPurpose.LIVE_READ:
         return (
-            "STRIPE_API_KEY rechazada (prefijo sk_live_). La lectura en vivo solo "
-            "acepta una clave restringida rk_live_ (o una clave de test sk_test_ / "
-            "rk_test_). Una clave secreta sk_live_ no está permitida."
+            "STRIPE_API_KEY rejected (prefix sk_live_). Live reads only accept a "
+            "restricted rk_live_ key (or a test key sk_test_ / rk_test_). A secret "
+            "sk_live_ key is not allowed."
         )
     return (
-        "STRIPE_API_KEY rechazada (prefijo sk_live_). Este comando crea pagos y "
-        "solo acepta claves de test sk_test_ o rk_test_. Las claves sk_live_ y "
-        "rk_live_ están prohibidas para crear pagos."
+        "STRIPE_API_KEY rejected (prefix sk_live_). This command creates payments "
+        "and only accepts test keys sk_test_ or rk_test_. sk_live_ and rk_live_ "
+        "keys are not allowed to create payments."
     )
 
 

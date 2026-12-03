@@ -1,4 +1,4 @@
-"""Checks del canario."""
+"""Canary checks."""
 
 from payment_canary.checks.base import Check, CheckFailure
 from payment_canary.checks.registry import build_checks

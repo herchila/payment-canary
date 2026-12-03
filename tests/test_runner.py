@@ -16,7 +16,7 @@ class _Boom:
     name = "boom"
 
     def run(self) -> CheckResult:
-        raise RuntimeError("explotó")
+        raise RuntimeError("exploded")
 
 
 def test_exit_code_is_nonzero_when_any_check_fails() -> None:
@@ -49,7 +49,7 @@ def test_unexpected_exception_becomes_a_failed_check() -> None:
     output = _Buffer()
     code = run_checks(Settings.from_env({}), checks=[_Boom()], env={}, stdout=output)
     assert code == 1
-    assert "Error inesperado: RuntimeError: explotó" in output.getvalue()
+    assert "Unexpected error: RuntimeError: exploded" in output.getvalue()
 
 
 def test_unwritable_summary_fails_the_process(tmp_path) -> None:

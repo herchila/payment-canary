@@ -1,4 +1,4 @@
-"""Reporte markdown del canario."""
+"""Markdown report for the canary."""
 
 from collections.abc import Mapping, Sequence
 from typing import TextIO
@@ -10,11 +10,11 @@ def render_markdown(results: Sequence[CheckResult]) -> str:
     lines = [
         "# payment-canary",
         "",
-        "| Check | Estado | Duración | Detalle |",
+        "| Check | Status | Duration | Detail |",
         "| --- | --- | --- | --- |",
     ]
     if not results:
-        lines.append("| — | fail | 0.00s | No se ejecutó ningún check. |")
+        lines.append("| — | fail | 0.00s | No checks ran. |")
     for result in results:
         lines.append(
             "| {name} | {status} | {duration} | {detail} |".format(
@@ -31,7 +31,7 @@ def render_markdown(results: Sequence[CheckResult]) -> str:
 
 
 def emit_report(markdown: str, *, env: Mapping[str, str], stdout: TextIO) -> None:
-    """Escribe el reporte en GITHUB_STEP_SUMMARY o, si no está definida, en stdout."""
+    """Append the report to GITHUB_STEP_SUMMARY, or write it to stdout when unset."""
     path = env.get("GITHUB_STEP_SUMMARY", "").strip()
     if not path:
         stdout.write(markdown)

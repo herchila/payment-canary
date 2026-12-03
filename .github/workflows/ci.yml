@@ -13,13 +13,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Instalar uv y Python 3.12
+      - name: Install uv and Python 3.12
         uses: astral-sh/setup-uv@v5
         with:
           python-version: "3.12"
           enable-cache: true
 
-      - name: Instalar dependencias
+      - name: Install dependencies
         run: uv sync --locked --all-groups
 
       - name: ruff check

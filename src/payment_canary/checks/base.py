@@ -1,4 +1,4 @@
-"""Contrato de un check. Los checks nuevos implementan `run` y devuelven `CheckResult`."""
+"""Check contract. New checks implement `run` and return a `CheckResult`."""
 
 from typing import Protocol
 
@@ -9,8 +9,8 @@ class Check(Protocol):
     name: str
 
     def run(self) -> CheckResult:
-        """Ejecuta el check. Las fallas esperadas viajan dentro de `CheckResult`."""
+        """Run the check. Expected failures are carried inside `CheckResult`."""
 
 
 class CheckFailure(Exception):
-    """Falla esperada. El mensaje es el detalle que ve el reporte."""
+    """Expected failure. The message is the detail shown in the report."""

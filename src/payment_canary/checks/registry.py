@@ -1,8 +1,8 @@
-"""Checks que ejecuta `payment-canary run`, en orden.
+"""Checks that `payment-canary run` executes, in order.
 
-Para sumar un check (replay firmado, fuera de orden, entregas fallidas,
-deriva de api_version o un adaptador de Mercado Pago) implementá `Check` y
-agregalo a esta lista. El runner y el renderer no necesitan cambios.
+To add a check (signed replay, out-of-order delivery, failed deliveries,
+api_version drift, or a Mercado Pago adapter), implement `Check` and append
+it here. The runner and the renderer do not need to change.
 """
 
 from payment_canary.checks.base import Check

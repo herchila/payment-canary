@@ -40,14 +40,14 @@ def test_overrides() -> None:
 @pytest.mark.parametrize(
     ("env", "match"),
     [
-        ({"PAYMENT_CANARY_AMOUNT": "no"}, "entero"),
+        ({"PAYMENT_CANARY_AMOUNT": "no"}, "integer"),
         ({"PAYMENT_CANARY_AMOUNT": "0"}, str(MAX_AMOUNT)),
         ({"PAYMENT_CANARY_AMOUNT": "2001"}, str(MAX_AMOUNT)),
-        ({"PAYMENT_CANARY_CURRENCY": "us"}, "3 letras"),
-        ({"PAYMENT_CANARY_TIMEOUT_SECONDS": "-1"}, "mayor que 0"),
-        ({"PAYMENT_CANARY_TIMEOUT_SECONDS": "inf"}, "mayor que 0"),
-        ({"PAYMENT_CANARY_POLL_INTERVAL_SECONDS": "0"}, "mayor que 0"),
-        ({"PAYMENT_CANARY_HTTP_TIMEOUT_SECONDS": "999"}, "como máximo"),
+        ({"PAYMENT_CANARY_CURRENCY": "us"}, "3-letter"),
+        ({"PAYMENT_CANARY_TIMEOUT_SECONDS": "-1"}, "greater than 0"),
+        ({"PAYMENT_CANARY_TIMEOUT_SECONDS": "inf"}, "greater than 0"),
+        ({"PAYMENT_CANARY_POLL_INTERVAL_SECONDS": "0"}, "greater than 0"),
+        ({"PAYMENT_CANARY_HTTP_TIMEOUT_SECONDS": "999"}, "at most"),
     ],
 )
 def test_invalid_values(env: dict[str, str], match: str) -> None:

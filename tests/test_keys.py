@@ -16,22 +16,22 @@ def test_payment_create_rejects_live_keys(api_key: str) -> None:
     with pytest.raises(StripeKeyError) as caught:
         validate_stripe_api_key(api_key, purpose=KeyPurpose.PAYMENT_CREATE)
     message = str(caught.value)
-    assert "rechazada" in message
+    assert "rejected" in message
     assert api_key.replace("Bearer ", "").replace("bearer ", "").strip() not in message
     assert "sk_test_" in message
 
 
 def test_payment_create_rejects_other_prefixes_and_empty_values() -> None:
-    with pytest.raises(StripeKeyError, match="vacía"):
+    with pytest.raises(StripeKeyError, match="empty"):
         validate_stripe_api_key("   ", purpose=KeyPurpose.PAYMENT_CREATE)
-    with pytest.raises(StripeKeyError, match="no es válida"):
+    with pytest.raises(StripeKeyError, match="not valid"):
         validate_stripe_api_key(
             "pk_test_512345678901234567890abc",
             purpose=KeyPurpose.PAYMENT_CREATE,
         )
-    with pytest.raises(StripeKeyError, match="formato inválido"):
+    with pytest.raises(StripeKeyError, match="invalid format"):
         validate_stripe_api_key("sk_test_short", purpose=KeyPurpose.PAYMENT_CREATE)
-    with pytest.raises(StripeKeyError, match="formato inválido"):
+    with pytest.raises(StripeKeyError, match="invalid format"):
         validate_stripe_api_key("sk_test_12345678 9", purpose=KeyPurpose.PAYMENT_CREATE)
 
 
@@ -41,5 +41,5 @@ def test_live_read_allows_restricted_live_key_and_rejects_secret_live_key() -> N
     assert validate_stripe_api_key(RK_TEST, purpose=KeyPurpose.LIVE_READ) == RK_TEST
     with pytest.raises(StripeKeyError, match="rk_live_"):
         validate_stripe_api_key(SK_LIVE, purpose=KeyPurpose.LIVE_READ)
-    with pytest.raises(StripeKeyError, match="no es válida"):
+    with pytest.raises(StripeKeyError, match="not valid"):
         validate_stripe_api_key("pk_live_512345678901234567890abc", purpose=KeyPurpose.LIVE_READ)
