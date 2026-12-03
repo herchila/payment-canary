@@ -19,6 +19,7 @@ jobs:
           stripe-webhook-secret: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
           webhook-url: ${{ secrets.WEBHOOK_URL }}
           state-url: ${{ secrets.STATE_URL }}
+          state-token: ${{ secrets.STATE_TOKEN }}
           slack-webhook-url: ${{ secrets.SLACK_WEBHOOK_URL }}
           stripe-api-version: "2026-11-18.endive"
           mp-access-token: ${{ secrets.MP_ACCESS_TOKEN }}

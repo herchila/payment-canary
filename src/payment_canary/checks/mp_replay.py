@@ -102,6 +102,7 @@ class MercadoPagoReplayCheck:
                 self._settings.webhook.state_url,
                 provider=_PROVIDER,
                 ref=external_reference,
+                token=self._settings.webhook.state_token,
             )
         if state.count != 1:
             raise CheckFailure(

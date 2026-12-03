@@ -97,7 +97,13 @@ class StripeOutOfOrderCheck:
         with httpx.Client(timeout=timeout) as client:
             for attempt, payload in enumerate(payloads, start=1):
                 post_signed_webhook(client, url, payload, secret, timestamp, attempt=attempt)
-            state = fetch_payment_state(client, state_url, provider="stripe", ref=payment_id)
+            state = fetch_payment_state(
+                client,
+                state_url,
+                provider="stripe",
+                ref=payment_id,
+                token=webhook.state_token,
+            )
         expected = webhook.expected_status
         if state.status != expected:
             raise CheckFailure(

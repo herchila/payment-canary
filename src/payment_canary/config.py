@@ -41,6 +41,7 @@ class WebhookSettings:
     url: str
     secret: str
     state_url: str
+    state_token: str
     event_id: str
     payment_intent_id: str
     expected_status: str
@@ -98,6 +99,7 @@ class Settings:
                 url=source.get("WEBHOOK_URL", "").strip(),
                 secret=source.get("STRIPE_WEBHOOK_SECRET", "").strip(),
                 state_url=source.get("STATE_URL", "").strip(),
+                state_token=_state_token(source.get("STATE_TOKEN")),
                 event_id=source.get("PAYMENT_CANARY_EVENT_ID", "").strip(),
                 payment_intent_id=source.get("PAYMENT_CANARY_PAYMENT_INTENT_ID", "").strip(),
                 expected_status=_expected_status(source.get("PAYMENT_CANARY_EXPECTED_STATUS")),
@@ -111,6 +113,17 @@ class Settings:
                 external_reference=source.get("MP_EXTERNAL_REFERENCE", "").strip(),
             ),
         )
+
+
+def _state_token(raw: str | None) -> str:
+    if raw is None or raw.strip() == "":
+        return ""
+    value = raw.strip()
+    if not value.isascii() or any(char.isspace() for char in value):
+        raise ConfigError("STATE_TOKEN must be a single token with no spaces.")
+    if value.lower().startswith("bearer"):
+        raise ConfigError("STATE_TOKEN must be the secret only, without a Bearer prefix.")
+    return value
 
 
 def _expected_status(raw: str | None) -> str:

@@ -1,0 +1,162 @@
+"""STATE_URL contract: idempotency, final status, auth, and bad responses."""
+
+import json
+
+import httpx
+import pytest
+import respx
+
+from payment_canary.catalog import RunCatalog
+from payment_canary.checks.base import CheckFailure
+from payment_canary.checks.stripe_out_of_order import StripeOutOfOrderCheck
+from payment_canary.checks.stripe_replay import StripeReplayCheck
+from payment_canary.config import ConfigError, Settings
+from payment_canary.state import fetch_payment_state
+from tests.stripe_fixtures import SK_TEST, event
+
+WEBHOOK_URL = "https://webhook.test/stripe"
+STATE_URL = "https://state.test/payments"
+SECRET = "whsec_test_secret_value_123456"
+TOKEN = "state-token-value-123456"
+
+
+class FakeClock:
+    def monotonic(self) -> float:
+        return 0.0
+
+    def sleep(self, seconds: float) -> None:
+        return None
+
+
+def _settings(**overrides: str) -> Settings:
+    env = {
+        "STRIPE_API_KEY": SK_TEST,
+        "WEBHOOK_URL": WEBHOOK_URL,
+        "STRIPE_WEBHOOK_SECRET": SECRET,
+        "STATE_URL": STATE_URL,
+        "PAYMENT_CANARY_HTTP_TIMEOUT_SECONDS": "5",
+        "PAYMENT_CANARY_PAYMENT_INTENT_ID": "pi_test_123",
+    }
+    env.update(overrides)
+    return Settings.from_env(env)
+
+
+def _catalog() -> RunCatalog:
+    payload = json.dumps(event(event_id="evt_state", payment_id="pi_test_123"))
+    return RunCatalog(event_payload=payload, payment_intent_id="pi_test_123")
+
+
+def test_replay_passes_when_a_duplicate_delivery_keeps_count_at_one() -> None:
+    with respx.mock:
+        respx.post(WEBHOOK_URL).mock(return_value=httpx.Response(204))
+        state = respx.get(STATE_URL).mock(
+            return_value=httpx.Response(
+                200,
+                json={
+                    "status": "succeeded",
+                    "count": 1,
+                    "event_ids": ["evt_state"],
+                    "updated_at": "2026-12-03T18:00:00Z",
+                },
+            )
+        )
+        result = StripeReplayCheck(
+            _settings(STATE_TOKEN=TOKEN),
+            catalog=_catalog(),
+            clock=FakeClock(),
+            now=lambda: 1_700_000_000,
+        ).run()
+
+    assert result.ok is True
+    assert "count is 1" in result.detail
+    assert state.call_count == 1
+    assert state.calls[0].request.headers["Authorization"] == f"Bearer {TOKEN}"
+    assert TOKEN not in result.detail
+
+
+def test_replay_fails_when_count_is_two() -> None:
+    with respx.mock:
+        respx.post(WEBHOOK_URL).mock(return_value=httpx.Response(204))
+        respx.get(STATE_URL).mock(
+            return_value=httpx.Response(200, json={"status": "succeeded", "count": 2})
+        )
+        result = StripeReplayCheck(
+            _settings(),
+            catalog=_catalog(),
+            clock=FakeClock(),
+            now=lambda: 1_700_000_000,
+        ).run()
+        state_calls = [call for call in respx.calls if call.request.url.host == "state.test"]
+
+    assert result.ok is False
+    assert "2 times" in result.detail
+    assert "Authorization" not in state_calls[0].request.headers
+
+
+def test_out_of_order_accepts_the_expected_final_status() -> None:
+    with respx.mock:
+        respx.post(WEBHOOK_URL).mock(return_value=httpx.Response(200))
+        state = respx.get(STATE_URL).mock(
+            return_value=httpx.Response(200, json={"status": "succeeded", "count": 1})
+        )
+        result = StripeOutOfOrderCheck(
+            _settings(STATE_TOKEN=TOKEN),
+            clock=FakeClock(),
+            now=lambda: 1_700_000_000,
+        ).run()
+
+    assert result.ok is True
+    assert result.skipped is False
+    assert "STATE_URL status is succeeded" in result.detail
+    assert state.calls[0].request.headers["Authorization"] == f"Bearer {TOKEN}"
+    assert TOKEN not in result.detail
+
+
+def test_out_of_order_fails_when_the_final_status_is_wrong() -> None:
+    with respx.mock:
+        respx.post(WEBHOOK_URL).mock(return_value=httpx.Response(200))
+        respx.get(STATE_URL).mock(
+            return_value=httpx.Response(
+                200,
+                json={"status": "requires_payment_method", "count": 1},
+            )
+        )
+        result = StripeOutOfOrderCheck(
+            _settings(),
+            clock=FakeClock(),
+            now=lambda: 1_700_000_000,
+        ).run()
+
+    assert result.ok is False
+    assert "requires_payment_method" in result.detail
+    assert "succeeded" in result.detail
+
+
+def test_state_url_non_2xx_and_bad_json_fail_clearly() -> None:
+    with respx.mock:
+        route = respx.get(STATE_URL).mock(return_value=httpx.Response(503, text="upstream"))
+        with httpx.Client(timeout=5.0) as client:
+            with pytest.raises(CheckFailure, match="STATE_URL returned HTTP 503"):
+                fetch_payment_state(
+                    client,
+                    STATE_URL,
+                    provider="stripe",
+                    ref="pi_test_123",
+                    token=TOKEN,
+                )
+        route.mock(return_value=httpx.Response(200, text="not-json"))
+        with httpx.Client(timeout=5.0) as client:
+            with pytest.raises(CheckFailure, match="STATE_URL did not return JSON"):
+                fetch_payment_state(
+                    client,
+                    STATE_URL,
+                    provider="stripe",
+                    ref="pi_test_123",
+                    token=TOKEN,
+                )
+    assert TOKEN not in "STATE_URL returned HTTP 503."
+
+
+def test_state_token_with_spaces_is_rejected_before_http() -> None:
+    with pytest.raises(ConfigError, match="STATE_TOKEN"):
+        _settings(STATE_TOKEN="not a token")
