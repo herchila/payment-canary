@@ -71,6 +71,8 @@ def test_roundtrip_succeeds_after_pending_webhooks_reach_zero() -> None:
     assert created["amount"] == ["80"]
     assert created["currency"] == ["eur"]
     assert created["payment_method"] == ["pm_card_visa"]
+    assert created["automatic_payment_methods[enabled]"] == ["true"]
+    assert created["automatic_payment_methods[allow_redirects]"] == ["never"]
     assert "confirm" not in created
     assert created["metadata[payment_canary]"] == ["payment-canary"]
     assert created["metadata[check]"] == ["stripe.roundtrip"]

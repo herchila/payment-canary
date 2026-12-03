@@ -1,4 +1,5 @@
 import json
+from urllib.parse import parse_qs
 
 import httpx
 import pytest
@@ -74,6 +75,10 @@ def test_replay_signs_the_roundtrip_event_and_accepts_count_one() -> None:
     assert payload["type"] == "payment_intent.succeeded"
     assert payload["data"]["object"]["id"] == "pi_test_123"
     assert len(creates) == 1
+    created = parse_qs(creates[0].request.content.decode())
+    assert created["automatic_payment_methods[enabled]"] == ["true"]
+    assert created["automatic_payment_methods[allow_redirects]"] == ["never"]
+    assert created["payment_method"] == ["pm_card_visa"]
 
 
 def test_replay_without_state_url_does_not_check_idempotency() -> None:

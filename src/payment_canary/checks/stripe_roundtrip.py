@@ -1,6 +1,7 @@
 """Stripe test-mode round trip.
 
-Creates a PaymentIntent, confirms it with `pm_card_visa`, finds the
+Creates a PaymentIntent with automatic payment methods and redirects disabled,
+confirms it with `pm_card_visa`, finds the
 `payment_intent.succeeded` event for that payment, and waits until that
 payment's webhook delivery has succeeded. The key is validated before any
 connection is opened.
@@ -121,6 +122,10 @@ class StripeRoundtripCheck:
                     "amount": self._stripe.amount,
                     "currency": self._stripe.currency,
                     "payment_method": PAYMENT_METHOD,
+                    "automatic_payment_methods": {
+                        "enabled": True,
+                        "allow_redirects": "never",
+                    },
                     "metadata": {
                         "payment_canary": "payment-canary",
                         "check": CHECK_NAME,
