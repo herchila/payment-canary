@@ -28,17 +28,17 @@ def test_success_exits_zero(args: list[str]) -> None:
 
     assert result.exit_code == 0, result.output
     assert result.exception is None
-    assert "| stripe.roundtrip | ok |" in result.stdout
+    assert "stripe.roundtrip: pass —" in result.stdout
     assert "pending_webhooks=0" in result.stdout
     if args == ["run"]:
-        assert "| stripe.replay | unverified |" in result.stdout
-        assert "| stripe.out_of_order | skipped |" in result.stdout
-        assert "| stripe.failed_deliveries | ok |" in result.stdout
-        assert "| stripe.drift | ok |" in result.stdout
+        assert "stripe.replay: unverified —" in result.stdout
+        assert "stripe.out_of_order: skipped —" in result.stdout
+        assert "stripe.failed_deliveries: pass —" in result.stdout
+        assert "stripe.drift: pass —" in result.stdout
         assert "idempotency is unverified" in result.stdout
         assert "1 unverified" in result.stdout
     else:
-        assert "**1 ok, 0 fail**" in result.stdout
+        assert "Summary: 1 pass, 0 fail" in result.stdout
 
 
 @pytest.mark.parametrize("args", [["run"], ["stripe", "roundtrip"]])
@@ -53,7 +53,7 @@ def test_live_keys_do_not_create_a_payment(args: list[str], api_key: str) -> Non
     assert posts == []
     assert "rejected" in result.stdout
     assert api_key not in result.stdout
-    assert "| stripe.roundtrip | fail |" in result.stdout
+    assert "stripe.roundtrip: fail —" in result.stdout
     if api_key.startswith("sk_live_"):
         assert respx.calls.call_count == 0
 
@@ -104,7 +104,7 @@ def test_summary_file_receives_the_report(tmp_path: Path) -> None:
             ),
         )
     assert result.exit_code == 0, result.output
-    assert "stripe.roundtrip" not in result.stdout
+    assert "stripe.roundtrip: pass —" in result.stdout
     text = summary.read_text(encoding="utf-8")
     assert text.startswith("earlier\n")
     assert "| stripe.roundtrip | ok |" in text

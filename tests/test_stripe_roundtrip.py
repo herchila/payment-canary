@@ -274,7 +274,7 @@ def test_runner_exit_code_follows_the_roundtrip(tmp_path) -> None:
             clock=FakeClock(),
         )
     assert code == 1
-    assert output.getvalue() == ""
+    assert "stripe.roundtrip: fail —" in output.getvalue()
     report = summary.read_text(encoding="utf-8")
     assert "| stripe.roundtrip | fail |" in report
     assert "requires_payment_method" in report
