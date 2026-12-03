@@ -1,28 +1,13 @@
 """STATE_URL contract.
 
-Stripe:
+See `docs/state-endpoint.md` for the full contract and a copyable endpoint.
 
-`GET {STATE_URL}?provider=stripe&ref={payment_intent_id}`
+The canary sends `GET` with `provider` and `ref`. Stripe uses the PaymentIntent
+id. Mercado Pago uses `external_reference`. When `STATE_TOKEN` is set, the
+request includes `Authorization: Bearer <token>`. The token is not logged.
 
-Mercado Pago:
-
-`GET {STATE_URL}?provider=mercadopago&ref={external_reference}`
-
-For Mercado Pago, `ref` is the payment's `external_reference`. The webhook
-notification's `data.id` is the Mercado Pago payment id, which is a different
-value. The response is JSON:
-
-```json
-{"status": "succeeded", "count": 1}
-```
-
-- `status` (string): latest state the receiver stored for `ref`.
-- `count` (integer): how many times that ref was recorded. A replayed event
-  that the receiver handled idempotently has `count` 1.
-
-The URL must be http or https and should not already carry a query string.
-`provider` and `ref` are added by the canary. Non-2xx responses and JSON that
-does not match this shape fail the check. The body is not logged.
+The checks require JSON `status` (string) and `count` (integer). Extra fields
+such as `event_ids` and `updated_at` are allowed and ignored.
 """
 
 from dataclasses import dataclass
@@ -44,15 +29,18 @@ def fetch_payment_state(
     *,
     provider: str,
     ref: str,
+    token: str = "",
 ) -> PaymentState:
+    headers = {"Authorization": f"Bearer {token}"} if token else {}
     try:
         response = client.get(
             state_url,
             params={"provider": provider, "ref": ref},
+            headers=headers,
             follow_redirects=False,
         )
     except httpx.HTTPError as exc:
-        raise CheckFailure(f"STATE_URL request failed: {type(exc).__name__}.") from exc
+        raise CheckFailure(_public_state_error(exc, token)) from exc
     if response.status_code < 200 or response.status_code >= 300:
         raise CheckFailure(f"STATE_URL returned HTTP {response.status_code}.")
     try:
@@ -68,3 +56,10 @@ def fetch_payment_state(
     if isinstance(count, bool) or not isinstance(count, int):
         raise CheckFailure("STATE_URL JSON must include an integer count.")
     return PaymentState(status=status, count=count)
+
+
+def _public_state_error(exc: BaseException, token: str) -> str:
+    message = f"STATE_URL request failed: {type(exc).__name__}."
+    if token and token in message:
+        message = message.replace(token, "[redacted]")
+    return message

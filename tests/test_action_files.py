@@ -27,3 +27,7 @@ def test_ci_actions_run_on_node_24_generations() -> None:
     assert "required: false" in mp_input
     assert 'default: ""' in mp_input
     assert "MP_ACCESS_TOKEN: ${{ inputs.mp-access-token }}" in action
+    assert "STATE_TOKEN: ${{ inputs.state-token }}" in action
+    deployed = (ROOT / ".github/workflows/payment-canary.yml").read_text(encoding="utf-8")
+    assert "secrets.STATE_TOKEN" in deployed
+    assert "environment: sandbox" in deployed

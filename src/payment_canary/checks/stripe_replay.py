@@ -96,7 +96,13 @@ class StripeReplayCheck:
                     f"Delivered event twice to the webhook (both 2xx) for {ref}. "
                     "STATE_URL is not set, so idempotency is unverified."
                 )
-            state = fetch_payment_state(client, webhook.state_url, provider="stripe", ref=ref)
+            state = fetch_payment_state(
+                client,
+                webhook.state_url,
+                provider="stripe",
+                ref=ref,
+                token=webhook.state_token,
+            )
         if state.count != 1:
             raise CheckFailure(
                 f"STATE_URL recorded ref {ref} {state.count} times; expected exactly 1."

@@ -19,6 +19,12 @@ inputs:
     description: STATE_URL. Optional idempotency and final-state endpoint.
     required: false
     default: ""
+  state-token:
+    description: >
+      STATE_TOKEN. Optional bearer token for STATE_URL. Sent as
+      Authorization and never logged. Leave empty to send no auth header.
+    required: false
+    default: ""
   slack-webhook-url:
     description: SLACK_WEBHOOK_URL. Optional https Slack incoming webhook.
     required: false
@@ -90,6 +96,7 @@ runs:
         WEBHOOK_URL: ${{ inputs.webhook-url }}
         STRIPE_WEBHOOK_SECRET: ${{ inputs.stripe-webhook-secret }}
         STATE_URL: ${{ inputs.state-url }}
+        STATE_TOKEN: ${{ inputs.state-token }}
         SLACK_WEBHOOK_URL: ${{ inputs.slack-webhook-url }}
         PAYMENT_CANARY_STRIPE_API_VERSION: ${{ inputs.stripe-api-version }}
         PAYMENT_CANARY_AMOUNT: ${{ inputs.amount }}

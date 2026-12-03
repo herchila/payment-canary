@@ -165,6 +165,7 @@ class MercadoPagoReconcileCheck:
                     state_url,
                     provider=_PROVIDER,
                     ref=reference,
+                    token=self._settings.webhook.state_token,
                 )
             except CheckFailure as exc:
                 problems.append(f"external_reference {reference} is missing: {exc}")

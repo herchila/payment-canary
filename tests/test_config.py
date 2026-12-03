@@ -20,6 +20,7 @@ def test_defaults() -> None:
     assert settings.webhook.url == ""
     assert settings.webhook.secret == ""
     assert settings.webhook.state_url == ""
+    assert settings.webhook.state_token == ""
     assert settings.webhook.expected_status == "succeeded"
     assert settings.stripe.api_version == ""
     assert settings.slack_webhook_url == ""

@@ -60,7 +60,8 @@ Mercado Pago payment creation accepts only an access token that starts with `TES
 | `PAYMENT_CANARY_HTTP_TIMEOUT_SECONDS` | `20` | Timeout for each HTTP request, including webhook, Mercado Pago, and state calls. |
 | `WEBHOOK_URL` | — | http(s) URL that receives signed Stripe events. Required by Stripe replay and by out-of-order when state is checked. |
 | `STRIPE_WEBHOOK_SECRET` | — | Stripe webhook signing secret (`whsec_...`). Required together with `WEBHOOK_URL`. |
-| `STATE_URL` | — | Optional. Shared by Stripe and Mercado Pago. See the contract below. |
+| `STATE_URL` | — | Optional. Shared by Stripe and Mercado Pago. See [the contract](docs/state-endpoint.md). |
+| `STATE_TOKEN` | — | Optional bearer token for `STATE_URL`. Sent as `Authorization` and never logged. |
 | `PAYMENT_CANARY_EVENT_ID` | — | Optional Stripe event to replay instead of the one from the round trip. |
 | `PAYMENT_CANARY_PAYMENT_INTENT_ID` | — | Optional PaymentIntent for the out-of-order check. |
 | `PAYMENT_CANARY_EXPECTED_STATUS` | `succeeded` | Status out-of-order expects from `STATE_URL`. |
@@ -87,13 +88,15 @@ The process exits non-zero when any row is `fail`, the Slack post fails, or the 
 
 ## STATE_URL
 
-One http(s) endpoint serves both providers. It must not already carry a query string. The canary adds `provider` and `ref`. The response is JSON:
+The full request, response, and a copyable endpoint are in [docs/state-endpoint.md](docs/state-endpoint.md).
+
+One http(s) GET serves both providers. The canary adds `provider` and `ref`. It does not send `run_id`. When `STATE_TOKEN` is set, the request includes `Authorization: Bearer <token>`. The token is not logged. The response the checks require is:
 
 ```json
 {"status": "succeeded", "count": 1}
 ```
 
-`status` is the latest stored state for that ref. `count` is how many times the ref was recorded. A bool is not a valid `count`.
+`status` is the latest stored state for that ref. `count` is how many times the ref was recorded. A bool is not a valid `count`. `event_ids` and `updated_at` may be present; the canary ignores them.
 
 Stripe queries `provider=stripe` and `ref` equal to the PaymentIntent id (`pi_...`). Replay requires `count` 1. Out-of-order requires `status` to equal `PAYMENT_CANARY_EXPECTED_STATUS`. Without `STATE_URL`, replay still requires both webhook responses to be 2xx and is `unverified`. Out-of-order is `skipped` and does not send events.
 
@@ -137,7 +140,7 @@ Use one test account per provider, with a single webhook endpoint aimed at the U
 
 `action.yml` is a composite action. Check out this repository, then use `./`.
 
-The repository workflow `.github/workflows/payment-canary.yml` runs on `workflow_dispatch` only. The `canary` job uses GitHub Environment **`sandbox`**, so secrets such as `STRIPE_API_KEY`, `STRIPE_WEBHOOK_SECRET`, and `WEBHOOK_URL` must be configured on that environment (not only as repository secrets). Optional secrets on the same environment include `STATE_URL`, `SLACK_WEBHOOK_URL`, and the Mercado Pago pairings.
+The repository workflow `.github/workflows/payment-canary.yml` runs on `workflow_dispatch` only. The `canary` job uses GitHub Environment **`sandbox`**, so secrets such as `STRIPE_API_KEY`, `STRIPE_WEBHOOK_SECRET`, and `WEBHOOK_URL` must be configured on that environment (not only as repository secrets). Optional secrets on the same environment include `STATE_URL`, `STATE_TOKEN`, `SLACK_WEBHOOK_URL`, and the Mercado Pago pairings.
 
 `examples/workflows/payment-canary.yml` is a separate example with a 30-minute schedule (`*/30 * * * *`) that passes repository secrets as inputs. CI does not run that file.
 
