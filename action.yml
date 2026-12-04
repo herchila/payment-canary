@@ -87,6 +87,13 @@ inputs:
     description: MP_WEBHOOK_URL. Optional http(s) URL. Required by mp replay when the token is set.
     required: false
     default: ""
+  command:
+    description: >
+      payment-canary subcommand. `run` executes every configured check.
+      `self-test` posts synthetic signed events to the replay URL and reads
+      STATE_URL. It does not call Stripe.
+    required: false
+    default: "run"
 
 runs:
   using: composite
@@ -119,6 +126,16 @@ runs:
         MP_ACCESS_TOKEN: ${{ inputs.mp-access-token }}
         MP_WEBHOOK_SECRET: ${{ inputs.mp-webhook-secret }}
         MP_WEBHOOK_URL: ${{ inputs.mp-webhook-url }}
+        PAYMENT_CANARY_COMMAND: ${{ inputs.command }}
+        PAYMENT_CANARY_REPORT: ${{ runner.temp }}/payment-canary-report.txt
       run: |
+        set -euo pipefail
+        case "$PAYMENT_CANARY_COMMAND" in
+          run | self-test) ;;
+          *)
+            echo "command must be run or self-test." >&2
+            exit 1
+            ;;
+        esac
         uv sync --locked --all-groups
-        uv run payment-canary run
+        uv run payment-canary "$PAYMENT_CANARY_COMMAND" | tee "$PAYMENT_CANARY_REPORT"

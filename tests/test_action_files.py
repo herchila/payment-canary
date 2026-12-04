@@ -29,13 +29,28 @@ def test_ci_actions_run_on_node_24_generations() -> None:
     assert "MP_ACCESS_TOKEN: ${{ inputs.mp-access-token }}" in action
     assert "STATE_TOKEN: ${{ inputs.state-token }}" in action
     deployed = (ROOT / ".github/workflows/payment-canary.yml").read_text(encoding="utf-8")
-    setup_uv = deployed.index("astral-sh/setup-uv@v7")
-    receiver_start = deployed.index("Start the local reference receiver")
-    assert setup_uv < receiver_start
-    assert "nohup uv run uvicorn" in deployed
+    start_action = (ROOT / ".github/actions/start-receiver/action.yml").read_text(encoding="utf-8")
+    log_action = (ROOT / ".github/actions/receiver-log/action.yml").read_text(encoding="utf-8")
+    assert "uses: ./.github/actions/start-receiver" in deployed
+    assert "uses: ./.github/actions/start-receiver" in workflow
+    assert "uses: ./.github/actions/receiver-log" in deployed
+    assert "uses: ./.github/actions/receiver-log" in workflow
+    assert "astral-sh/setup-uv@v7" in start_action
+    assert "setsid nohup uv run uvicorn" in start_action
+    assert "receiver started" in log_action
+    assert "uv sync" not in deployed
+    smoke = workflow.split("check-smoke:", 1)[1]
+    assert "uv sync" not in smoke
+    assert "command: self-test" in smoke
+    assert "check-actionlint:" in workflow
+    assert "actionlint_version=1.7.12" in workflow
+    assert "shellcheck_version=0.12.0" in workflow
+    assert "examples/workflows/*.yml" in workflow
     assert "secrets.STATE_TOKEN" in deployed
     assert "environment: sandbox" in deployed
     assert "http://127.0.0.1:8765/stripe/webhook" in deployed
     assert "http://127.0.0.1:8765/state" in deployed
     assert "secrets.WEBHOOK_URL" in deployed
     assert "REPLAY_WEBHOOK_URL: ${{ inputs.replay-webhook-url }}" in action
+    assert "PAYMENT_CANARY_COMMAND: ${{ inputs.command }}" in action
+    assert "self-test)" in action
