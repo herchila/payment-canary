@@ -44,6 +44,8 @@ uv run payment-canary mp reconcile
 
 `run` always runs the Stripe checks. It runs the three Mercado Pago checks only when `MP_ACCESS_TOKEN` is set. An empty token leaves them out of the report.
 
+`self-test` does not call Stripe. It signs synthetic events, posts the replay event twice and the out-of-order pair to `REPLAY_WEBHOOK_URL`, and requires `STATE_URL` to report count 1 and status `succeeded`. `STRIPE_API_KEY` is not used.
+
 Use a Stripe test key (`sk_test_` or `rk_test_`) for anything that creates a Stripe payment. `sk_live_` and `rk_live_` are rejected before that call. `stripe failed-deliveries` and `stripe drift` only read: they accept `rk_live_`, `rk_test_`, and `sk_test_`, and still reject `sk_live_`.
 
 Mercado Pago payment creation accepts only an access token that starts with `TEST-`. See the credential limitation below.
@@ -143,9 +145,11 @@ Use one test account per provider, with a single webhook endpoint aimed at the U
 
 The repository workflow `.github/workflows/payment-canary.yml` runs on `workflow_dispatch` only. The `canary` job uses GitHub Environment **`sandbox`**, so `STRIPE_API_KEY`, `STRIPE_WEBHOOK_SECRET`, and `WEBHOOK_URL` must be configured on that environment. Optional secrets on the same environment include `STATE_TOKEN`, `SLACK_WEBHOOK_URL`, and the Mercado Pago pairings.
 
-That workflow starts `examples/receiver` on `127.0.0.1:8765` and points `REPLAY_WEBHOOK_URL` and `STATE_URL` at it. The round trip still uses the public `WEBHOOK_URL`, because Stripe has to reach that host. Replay posts the round-trip event to the local receiver twice, so `count` stays 1. Out-of-order posts there too and reads the final status. No extra secret is required. If `STATE_TOKEN` is set on `sandbox`, the receiver and the canary both use it. `STATE_URL` from the environment is not used by this workflow.
+That workflow starts `examples/receiver` on `127.0.0.1:8765` through `.github/actions/start-receiver` and points `REPLAY_WEBHOOK_URL` and `STATE_URL` at it. The round trip still uses the public `WEBHOOK_URL`, because Stripe has to reach that host. Replay posts the round-trip event to the local receiver twice, so `count` stays 1. Out-of-order posts there too and reads the final status. No extra secret is required. If `STATE_TOKEN` is set on `sandbox`, the receiver and the canary both use it. `STATE_URL` from the environment is not used by this workflow. If the job does not succeed, `.github/actions/receiver-log` prints the receiver log without the webhook secret.
 
-`examples/workflows/payment-canary.yml` is a separate example with a 30-minute schedule (`*/30 * * * *`) that passes repository secrets as inputs. CI does not run that file.
+CI (`.github/workflows/ci.yml`) runs on every pull request and every push, including `main`. The jobs are `check` (ruff and pytest), `check-actionlint` (shellcheck 0.12.0 and actionlint 1.7.12 on every workflow, including `examples/workflows`), and `check-smoke`. `check-smoke` uses the same `start-receiver` action as the manual workflow, then runs the composite action with `command: self-test` and a dummy `whsec_` secret. It asserts `stripe.replay` and `stripe.out_of_order` pass. It does not use GitHub secrets and does not call Stripe, so it does not cover the round trip, failed deliveries, drift, or Mercado Pago. Mark `check`, `check-actionlint`, and `check-smoke` as required status checks if those jobs should block a merge. This repository does not change branch protection.
+
+`examples/workflows/payment-canary.yml` is a separate example with a 30-minute schedule (`*/30 * * * *`) that passes repository secrets as inputs. CI lints that file and does not run it.
 
 `stripe-api-key` is required by the composite action. `mp-access-token`, `mp-webhook-secret`, and `mp-webhook-url` are optional and default to empty. Mercado Pago checks run only when `mp-access-token` is non-empty. Leave those secrets unset to run Stripe only.
 

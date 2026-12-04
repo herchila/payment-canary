@@ -1,0 +1,52 @@
+name: Start the local reference receiver
+description: >
+  Install uv and Python 3.12, then start examples/receiver on 127.0.0.1:8765.
+  The manual canary and the CI smoke job both use this action.
+
+inputs:
+  stripe-webhook-secret:
+    description: STRIPE_WEBHOOK_SECRET for the receiver process. Not printed.
+    required: true
+  state-token:
+    description: STATE_TOKEN. Empty means GET /state requires no Authorization header.
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Install uv and Python 3.12
+      uses: astral-sh/setup-uv@v7
+      with:
+        python-version: "3.12"
+        enable-cache: true
+
+    - name: Start the local reference receiver
+      shell: bash
+      working-directory: ${{ github.workspace }}
+      env:
+        STRIPE_WEBHOOK_SECRET: ${{ inputs.stripe-webhook-secret }}
+        STATE_TOKEN: ${{ inputs.state-token }}
+        RECEIVER_LOG: ${{ runner.temp }}/receiver.log
+        RECEIVER_PID: ${{ runner.temp }}/receiver.pid
+      run: |
+        set -euo pipefail
+        uv sync --locked --all-groups
+        printf '%s\n' "receiver started" >"$RECEIVER_LOG"
+        # setsid leaves uvicorn outside this step's process group so the next step can reach it.
+        setsid nohup uv run uvicorn --app-dir examples receiver.app:app \
+          --host 127.0.0.1 --port 8765 --log-level warning \
+          >>"$RECEIVER_LOG" 2>&1 </dev/null &
+        echo "$!" >"$RECEIVER_PID"
+        disown || true
+        attempt=0
+        while [ "$attempt" -lt 30 ]; do
+          attempt=$((attempt + 1))
+          if curl -fsS http://127.0.0.1:8765/health >/dev/null; then
+            exit 0
+          fi
+          sleep 1
+        done
+        echo "Local receiver did not become healthy."
+        tail -n 50 "$RECEIVER_LOG" || true
+        exit 1

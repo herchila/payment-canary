@@ -1,0 +1,106 @@
+"""self-test talks to the reference receiver and does not call Stripe."""
+
+import os
+import socket
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+from typer.testing import CliRunner
+
+from payment_canary.cli import app
+
+ROOT = Path(__file__).resolve().parents[1]
+SECRET = "whsec_unit_test_secret_value"
+TOKEN = "unit-state-token"
+
+runner = CliRunner()
+
+
+def _free_port() -> int:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return int(sock.getsockname()[1])
+
+
+def _wait_until_ready(port: int, process: subprocess.Popen[bytes]) -> None:
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline:
+        if process.poll() is not None:
+            error = process.stderr.read().decode() if process.stderr else ""
+            raise AssertionError(f"receiver exited {process.returncode}: {error}")
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=0.2) as response:
+                if response.status == 200:
+                    return
+        except (OSError, urllib.error.URLError):
+            time.sleep(0.1)
+    raise AssertionError("receiver did not accept connections")
+
+
+def test_self_test_passes_against_the_reference_receiver(monkeypatch) -> None:
+    def refuse_stripe(*_args: object, **_kwargs: object) -> None:
+        raise AssertionError("self-test called Stripe")
+
+    monkeypatch.setattr("payment_canary.checks.stripe_replay.open_stripe_client", refuse_stripe)
+    monkeypatch.setattr(
+        "payment_canary.checks.stripe_roundtrip.open_stripe_client",
+        refuse_stripe,
+    )
+    port = _free_port()
+    process = subprocess.Popen(
+        [
+            sys.executable,
+            "-m",
+            "uvicorn",
+            "receiver.app:app",
+            "--app-dir",
+            "examples",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            str(port),
+            "--log-level",
+            "warning",
+        ],
+        cwd=ROOT,
+        env={
+            **os.environ,
+            "STRIPE_WEBHOOK_SECRET": SECRET,
+            "STATE_TOKEN": TOKEN,
+        },
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+    )
+    try:
+        _wait_until_ready(port, process)
+        result = runner.invoke(
+            app,
+            ["self-test"],
+            env={
+                "STRIPE_API_KEY": "",
+                "STRIPE_WEBHOOK_SECRET": SECRET,
+                "STATE_TOKEN": TOKEN,
+                "REPLAY_WEBHOOK_URL": f"http://127.0.0.1:{port}/stripe/webhook",
+                "STATE_URL": f"http://127.0.0.1:{port}/state",
+                "WEBHOOK_URL": "https://public.example/stripe",
+                "SLACK_WEBHOOK_URL": "",
+                "MP_ACCESS_TOKEN": "",
+                "PAYMENT_CANARY_EVENT_ID": "",
+                "PAYMENT_CANARY_PAYMENT_INTENT_ID": "",
+                "GITHUB_STEP_SUMMARY": "",
+            },
+        )
+    finally:
+        process.terminate()
+        process.wait(timeout=10)
+    assert result.exit_code == 0, result.output
+    assert "stripe.replay: pass —" in result.stdout
+    assert "stripe.out_of_order: pass —" in result.stdout
+    assert "Summary: 2 pass, 0 fail" in result.stdout
+    assert SECRET not in result.stdout
+    assert TOKEN not in result.stdout
+    assert "api.stripe.com" not in result.stdout

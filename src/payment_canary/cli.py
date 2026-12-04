@@ -2,9 +2,11 @@
 
 import os
 import sys
+import time
 
 import typer
 
+from payment_canary.catalog import RunCatalog
 from payment_canary.checks.mp_reconcile import MercadoPagoReconcileCheck
 from payment_canary.checks.mp_replay import MercadoPagoReplayCheck
 from payment_canary.checks.mp_roundtrip import MercadoPagoRoundtripCheck
@@ -14,9 +16,13 @@ from payment_canary.checks.stripe_out_of_order import StripeOutOfOrderCheck
 from payment_canary.checks.stripe_replay import StripeReplayCheck
 from payment_canary.checks.stripe_roundtrip import StripeRoundtripCheck
 from payment_canary.config import ConfigError, Settings
+from payment_canary.events import build_payment_intent_event
 from payment_canary.models import CheckResult
-from payment_canary.reporting import emit_report
+from payment_canary.reporting import emit_report, render_log
 from payment_canary.runner import run_checks
+
+_SELF_TEST_REPLAY_PAYMENT = "pi_canary_selftest_replay"
+_SELF_TEST_ORDER_PAYMENT = "pi_canary_selftest_order"
 
 app = typer.Typer(
     name="payment-canary",
@@ -133,3 +139,33 @@ def run() -> None:
     settings = _settings()
     code = run_checks(settings)
     raise typer.Exit(code=code)
+
+
+@app.command("self-test")
+def self_test() -> None:
+    """Post synthetic signed events and read STATE_URL. Does not call Stripe."""
+    settings = _settings()
+    created = int(time.time())
+    catalog = RunCatalog(
+        event_payload=build_payment_intent_event(
+            event_id="evt_canary_selftest_replay",
+            event_type="payment_intent.succeeded",
+            payment_intent_id=_SELF_TEST_REPLAY_PAYMENT,
+            status="succeeded",
+            created=created,
+        ),
+        payment_intent_id=_SELF_TEST_ORDER_PAYMENT,
+    )
+    checks = [
+        StripeReplayCheck(settings, catalog=catalog, now=lambda: float(created)),
+        StripeOutOfOrderCheck(settings, catalog=catalog, now=lambda: float(created)),
+    ]
+    results = [check.run() for check in checks]
+    try:
+        emit_report(results, env=os.environ, stdout=sys.stdout)
+    except OSError as write_error:
+        sys.stderr.write(f"Could not write the report to GITHUB_STEP_SUMMARY: {write_error}\n")
+        sys.stdout.write(render_log(results))
+        raise typer.Exit(code=1) from write_error
+    if any(result.status != "ok" for result in results):
+        raise typer.Exit(code=1)

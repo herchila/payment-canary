@@ -13,34 +13,12 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - name: Install uv and Python 3.12
-        uses: astral-sh/setup-uv@v7
-        with:
-          python-version: "3.12"
-          enable-cache: true
-
       - name: Start the local reference receiver
         id: start-receiver
-        working-directory: ${{ github.workspace }}
-        env:
-          STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
-          STATE_TOKEN: ${{ secrets.STATE_TOKEN }}
-          RECEIVER_LOG: ${{ runner.temp }}/receiver.log
-        run: |
-          uv sync --locked --all-groups
-          nohup uv run uvicorn --app-dir examples receiver.app:app \
-            --host 127.0.0.1 --port 8765 --log-level warning \
-            >"$RECEIVER_LOG" 2>&1 &
-          echo $! > "${{ runner.temp }}/receiver.pid"
-          for _ in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:8765/health >/dev/null; then
-              exit 0
-            fi
-            sleep 1
-          done
-          echo "Local receiver did not become healthy."
-          tail -n 50 "$RECEIVER_LOG" || true
-          exit 1
+        uses: ./.github/actions/start-receiver
+        with:
+          stripe-webhook-secret: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
+          state-token: ${{ secrets.STATE_TOKEN }}
 
       - uses: ./
         id: payment-canary
@@ -57,17 +35,9 @@ jobs:
           mp-webhook-secret: ${{ secrets.MP_WEBHOOK_SECRET }}
           mp-webhook-url: ${{ secrets.MP_WEBHOOK_URL }}
 
-      - name: Receiver log on failure
+      - name: Receiver log
         if: always() && steps.start-receiver.outcome != 'skipped'
-        env:
-          RECEIVER_LOG: ${{ runner.temp }}/receiver.log
-        run: |
-          if [ "${{ steps.start-receiver.outcome }}" = "success" ] && [ "${{ steps.payment-canary.outcome }}" = "success" ]; then
-            exit 0
-          fi
-          if [ ! -f "$RECEIVER_LOG" ]; then
-            echo "No receiver log at $RECEIVER_LOG."
-            exit 0
-          fi
-          echo "--- local reference receiver log (no secrets expected) ---"
-          tail -n 200 "$RECEIVER_LOG"
+        uses: ./.github/actions/receiver-log
+        with:
+          reveal: ${{ steps.payment-canary.outcome != 'success' }}
+          stripe-webhook-secret: ${{ secrets.STRIPE_WEBHOOK_SECRET }}

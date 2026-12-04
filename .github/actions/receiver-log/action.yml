@@ -1,0 +1,42 @@
+name: Receiver log
+description: >
+  Confirm the local receiver log exists and does not contain the webhook secret.
+  Print the tail only when reveal is true.
+
+inputs:
+  reveal:
+    description: Print the last 200 lines when true.
+    required: false
+    default: "false"
+  stripe-webhook-secret:
+    description: When set, fail if this value appears in the log. The value is not printed.
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Check the receiver log
+      shell: bash
+      env:
+        RECEIVER_LOG: ${{ runner.temp }}/receiver.log
+        REVEAL: ${{ inputs.reveal }}
+        STRIPE_WEBHOOK_SECRET: ${{ inputs.stripe-webhook-secret }}
+      run: |
+        set -euo pipefail
+        if [ ! -f "$RECEIVER_LOG" ]; then
+          echo "No receiver log at the expected path."
+          exit 1
+        fi
+        if ! grep -q "receiver started" "$RECEIVER_LOG"; then
+          echo "Receiver log is missing the start marker."
+          exit 1
+        fi
+        if [ -n "${STRIPE_WEBHOOK_SECRET}" ] && grep -F -q -- "$STRIPE_WEBHOOK_SECRET" "$RECEIVER_LOG"; then
+          echo "Receiver log contains the webhook secret. Not printing the log."
+          exit 1
+        fi
+        if [ "$REVEAL" = "true" ]; then
+          echo "--- local reference receiver log (no secrets expected) ---"
+          tail -n 200 "$RECEIVER_LOG"
+        fi
