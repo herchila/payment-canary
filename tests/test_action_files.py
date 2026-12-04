@@ -29,6 +29,10 @@ def test_ci_actions_run_on_node_24_generations() -> None:
     assert "MP_ACCESS_TOKEN: ${{ inputs.mp-access-token }}" in action
     assert "STATE_TOKEN: ${{ inputs.state-token }}" in action
     deployed = (ROOT / ".github/workflows/payment-canary.yml").read_text(encoding="utf-8")
+    setup_uv = deployed.index("astral-sh/setup-uv@v7")
+    receiver_start = deployed.index("Start the local reference receiver")
+    assert setup_uv < receiver_start
+    assert "nohup uv run uvicorn" in deployed
     assert "secrets.STATE_TOKEN" in deployed
     assert "environment: sandbox" in deployed
     assert "http://127.0.0.1:8765/stripe/webhook" in deployed
