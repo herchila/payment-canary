@@ -31,7 +31,7 @@ HTTP 2xx and a JSON object. The canary requires these two fields and ignores any
 | Field | Required by the canary | Meaning |
 | --- | --- | --- |
 | `status` | yes | Non-empty string. Latest state stored for `ref`. |
-| `count` | yes | Integer. How many times that ref was recorded. A boolean is not an integer. An idempotent receiver keeps this at 1 after a duplicate delivery. |
+| `count` | yes | Integer. Distinct event ids stored for `ref`. The same id posted again does not increase it. A boolean is not an integer. |
 | `event_ids` | no | Distinct webhook event ids already processed for this payment. The reference server below returns them. The canary does not read them. |
 | `updated_at` | no | ISO-8601 time of the last stored change. The canary does not read it. |
 
@@ -46,9 +46,21 @@ A non-2xx response fails the check with `STATE_URL returned HTTP <code>.` The bo
 | `mp.replay` | Same as Stripe replay: `unverified` after two 2xx deliveries. | `count` must be exactly 1. `ref` is `external_reference`. |
 | `mp.reconcile` | Skipped. Mercado Pago is not searched. | For each payment in the last 24 hours, `count` 0 is missing and fails. `status` must equal that payment's Mercado Pago status (`approved` for a canary payment). |
 
+## Local reference receiver
+
+`examples/receiver/app.py` is the runnable copy of this contract. It keeps the store in memory. `POST /stripe/webhook` checks `Stripe-Signature` with `STRIPE_WEBHOOK_SECRET`. `GET /state` is the canary's `STATE_URL`. `GET /health` is only for startup.
+
+Status follows event order, not arrival order. The key is `(created, type rank)`. `payment_intent.succeeded` ranks above `payment_intent.created` when `created` is equal. An older event that arrives after a newer one does not change `status`. `count` is `len(event_ids)`.
+
+The manual workflow runs this process on `127.0.0.1:8765`, sends replay and out-of-order there, and leaves the round trip on the public `WEBHOOK_URL`.
+
+```bash
+uv run uvicorn --app-dir examples receiver.app:app --host 127.0.0.1 --port 8765
+```
+
 ## Reference endpoint
 
-This is a sketch to copy into the app that already receives the webhooks. It is not run by this repository. Record each webhook event id once, keep the payment's latest status, and answer the GET above.
+The sketch below is the same idea with a database. The file above is the one this repository runs. Record each webhook event id once, keep the payment's latest status, and answer the GET above.
 
 ```python
 """Sketch only. Not imported by payment-canary."""
@@ -115,7 +127,7 @@ def payment_state(
     ).all()
     return {
         "status": payment.status,
-        "count": 1 if event_ids else 0,
+        "count": len(event_ids),
         "event_ids": list(event_ids),
         "updated_at": payment.updated_at.isoformat().replace("+00:00", "Z"),
     }

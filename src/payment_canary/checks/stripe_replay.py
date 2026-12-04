@@ -71,7 +71,7 @@ class StripeReplayCheck:
 
     def _execute(self) -> str:
         webhook = self._settings.webhook
-        url = require_http_url(webhook.url, "WEBHOOK_URL")
+        url = require_http_url(webhook.replay_url, webhook.replay_url_name())
         secret = require_webhook_secret(webhook.secret)
         if webhook.state_url:
             require_http_url(webhook.state_url, "STATE_URL")

@@ -31,3 +31,7 @@ def test_ci_actions_run_on_node_24_generations() -> None:
     deployed = (ROOT / ".github/workflows/payment-canary.yml").read_text(encoding="utf-8")
     assert "secrets.STATE_TOKEN" in deployed
     assert "environment: sandbox" in deployed
+    assert "http://127.0.0.1:8765/stripe/webhook" in deployed
+    assert "http://127.0.0.1:8765/state" in deployed
+    assert "secrets.WEBHOOK_URL" in deployed
+    assert "REPLAY_WEBHOOK_URL: ${{ inputs.replay-webhook-url }}" in action

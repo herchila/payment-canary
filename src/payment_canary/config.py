@@ -39,12 +39,19 @@ class StripeSettings:
 @dataclass(frozen=True)
 class WebhookSettings:
     url: str
+    replay_url: str
     secret: str
     state_url: str
     state_token: str
     event_id: str
     payment_intent_id: str
     expected_status: str
+
+    def replay_url_name(self) -> str:
+        """Name of the setting that supplied the replay URL, for error text."""
+        if self.replay_url != self.url:
+            return "REPLAY_WEBHOOK_URL"
+        return "WEBHOOK_URL"
 
 
 @dataclass(frozen=True)
@@ -96,7 +103,8 @@ class Settings:
                 api_version=source.get("PAYMENT_CANARY_STRIPE_API_VERSION", "").strip(),
             ),
             webhook=WebhookSettings(
-                url=source.get("WEBHOOK_URL", "").strip(),
+                url=(webhook_url := source.get("WEBHOOK_URL", "").strip()),
+                replay_url=source.get("REPLAY_WEBHOOK_URL", "").strip() or webhook_url,
                 secret=source.get("STRIPE_WEBHOOK_SECRET", "").strip(),
                 state_url=source.get("STATE_URL", "").strip(),
                 state_token=_state_token(source.get("STATE_TOKEN")),

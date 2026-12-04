@@ -58,7 +58,8 @@ Mercado Pago payment creation accepts only an access token that starts with `TES
 | `PAYMENT_CANARY_TIMEOUT_SECONDS` | `60` | Maximum time to poll for the Stripe event and for `pending_webhooks`. |
 | `PAYMENT_CANARY_POLL_INTERVAL_SECONDS` | `2` | Delay between Stripe polls. |
 | `PAYMENT_CANARY_HTTP_TIMEOUT_SECONDS` | `20` | Timeout for each HTTP request, including webhook, Mercado Pago, and state calls. |
-| `WEBHOOK_URL` | — | http(s) URL that receives signed Stripe events. Required by Stripe replay and by out-of-order when state is checked. |
+| `WEBHOOK_URL` | — | Public http(s) URL Stripe calls. The round trip and the drift check use it. Replay and out-of-order use it when `REPLAY_WEBHOOK_URL` is empty. |
+| `REPLAY_WEBHOOK_URL` | `WEBHOOK_URL` | Optional http(s) URL for `stripe replay` and `stripe out-of-order` only. |
 | `STRIPE_WEBHOOK_SECRET` | — | Stripe webhook signing secret (`whsec_...`). Required together with `WEBHOOK_URL`. |
 | `STATE_URL` | — | Optional. Shared by Stripe and Mercado Pago. See [the contract](docs/state-endpoint.md). |
 | `STATE_TOKEN` | — | Optional bearer token for `STATE_URL`. Sent as `Authorization` and never logged. |
@@ -140,7 +141,9 @@ Use one test account per provider, with a single webhook endpoint aimed at the U
 
 `action.yml` is a composite action. Check out this repository, then use `./`.
 
-The repository workflow `.github/workflows/payment-canary.yml` runs on `workflow_dispatch` only. The `canary` job uses GitHub Environment **`sandbox`**, so secrets such as `STRIPE_API_KEY`, `STRIPE_WEBHOOK_SECRET`, and `WEBHOOK_URL` must be configured on that environment (not only as repository secrets). Optional secrets on the same environment include `STATE_URL`, `STATE_TOKEN`, `SLACK_WEBHOOK_URL`, and the Mercado Pago pairings.
+The repository workflow `.github/workflows/payment-canary.yml` runs on `workflow_dispatch` only. The `canary` job uses GitHub Environment **`sandbox`**, so `STRIPE_API_KEY`, `STRIPE_WEBHOOK_SECRET`, and `WEBHOOK_URL` must be configured on that environment. Optional secrets on the same environment include `STATE_TOKEN`, `SLACK_WEBHOOK_URL`, and the Mercado Pago pairings.
+
+That workflow starts `examples/receiver` on `127.0.0.1:8765` and points `REPLAY_WEBHOOK_URL` and `STATE_URL` at it. The round trip still uses the public `WEBHOOK_URL`, because Stripe has to reach that host. Replay posts the round-trip event to the local receiver twice, so `count` stays 1. Out-of-order posts there too and reads the final status. No extra secret is required. If `STATE_TOKEN` is set on `sandbox`, the receiver and the canary both use it. `STATE_URL` from the environment is not used by this workflow.
 
 `examples/workflows/payment-canary.yml` is a separate example with a 30-minute schedule (`*/30 * * * *`) that passes repository secrets as inputs. CI does not run that file.
 

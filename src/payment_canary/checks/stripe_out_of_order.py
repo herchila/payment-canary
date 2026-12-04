@@ -70,7 +70,7 @@ class StripeOutOfOrderCheck:
                 "Skipped: STATE_URL is not set, so the final state cannot be checked.",
                 True,
             )
-        url = require_http_url(webhook.url, "WEBHOOK_URL")
+        url = require_http_url(webhook.replay_url, webhook.replay_url_name())
         secret = require_webhook_secret(webhook.secret)
         state_url = require_http_url(webhook.state_url, "STATE_URL")
         payment_id = self._payment_id()

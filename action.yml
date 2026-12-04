@@ -8,7 +8,15 @@ inputs:
     description: Stripe API key passed as STRIPE_API_KEY. Do not use sk_live_.
     required: true
   webhook-url:
-    description: WEBHOOK_URL. Must be http or https.
+    description: >
+      WEBHOOK_URL. Public http(s) URL Stripe calls. Used by the round trip and
+      by drift. Replay and out-of-order use it only when replay-webhook-url is empty.
+    required: false
+    default: ""
+  replay-webhook-url:
+    description: >
+      REPLAY_WEBHOOK_URL. Optional http(s) URL for stripe replay and out-of-order.
+      Defaults to webhook-url.
     required: false
     default: ""
   stripe-webhook-secret:
@@ -94,6 +102,7 @@ runs:
       env:
         STRIPE_API_KEY: ${{ inputs.stripe-api-key }}
         WEBHOOK_URL: ${{ inputs.webhook-url }}
+        REPLAY_WEBHOOK_URL: ${{ inputs.replay-webhook-url }}
         STRIPE_WEBHOOK_SECRET: ${{ inputs.stripe-webhook-secret }}
         STATE_URL: ${{ inputs.state-url }}
         STATE_TOKEN: ${{ inputs.state-token }}
