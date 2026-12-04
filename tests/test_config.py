@@ -18,6 +18,7 @@ def test_defaults() -> None:
     assert settings.stripe.poll_interval_seconds == 2
     assert settings.stripe.http_timeout_seconds == 20
     assert settings.webhook.url == ""
+    assert settings.webhook.replay_url == ""
     assert settings.webhook.secret == ""
     assert settings.webhook.state_url == ""
     assert settings.webhook.state_token == ""
@@ -44,8 +45,24 @@ def test_overrides() -> None:
     assert settings.stripe.amount == 75
     assert settings.stripe.currency == "eur"
     assert settings.stripe.timeout_seconds == 12.5
+    assert settings.webhook.replay_url == ""
     assert settings.stripe.poll_interval_seconds == 0.5
     assert settings.stripe.http_timeout_seconds == 8
+
+
+def test_replay_url_defaults_to_webhook_url_and_can_be_overridden() -> None:
+    inherited = Settings.from_env({"WEBHOOK_URL": "https://public.test/stripe"})
+    assert inherited.webhook.replay_url == "https://public.test/stripe"
+    assert inherited.webhook.replay_url_name() == "WEBHOOK_URL"
+    separate = Settings.from_env(
+        {
+            "WEBHOOK_URL": "https://public.test/stripe",
+            "REPLAY_WEBHOOK_URL": "http://127.0.0.1:8765/stripe/webhook",
+        }
+    )
+    assert separate.webhook.url == "https://public.test/stripe"
+    assert separate.webhook.replay_url == "http://127.0.0.1:8765/stripe/webhook"
+    assert separate.webhook.replay_url_name() == "REPLAY_WEBHOOK_URL"
 
 
 @pytest.mark.parametrize(

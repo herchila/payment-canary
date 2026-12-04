@@ -146,6 +146,23 @@ def test_replay_fails_when_the_payment_was_recorded_twice() -> None:
     assert "exactly 1" in result.detail
 
 
+def test_replay_posts_to_replay_webhook_url_when_it_is_set() -> None:
+    replay_url = "https://replay.test/stripe"
+    with respx.mock:
+        respx.post(replay_url).mock(return_value=httpx.Response(204))
+        result = StripeReplayCheck(
+            _settings(REPLAY_WEBHOOK_URL=replay_url),
+            catalog=RunCatalog(event_payload=_sample_payload()),
+            clock=FakeClock(),
+            now=_now,
+        ).run()
+        hosts = {call.request.url.host for call in respx.calls}
+        call_count = respx.calls.call_count
+    assert result.unverified is True
+    assert call_count == 2
+    assert hosts == {"replay.test"}
+
+
 def test_replay_rejects_a_live_key_before_creating_a_payment() -> None:
     with respx.mock:
         install()

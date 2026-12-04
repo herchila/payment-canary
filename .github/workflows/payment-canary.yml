@@ -13,12 +13,30 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      - name: Start the local reference receiver
+        working-directory: ${{ github.workspace }}
+        env:
+          STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
+          STATE_TOKEN: ${{ secrets.STATE_TOKEN }}
+        run: |
+          uv sync --locked --all-groups
+          uv run uvicorn --app-dir examples receiver.app:app --host 127.0.0.1 --port 8765 --log-level warning &
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8765/health >/dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "Local receiver did not become healthy."
+          exit 1
+
       - uses: ./
         with:
           stripe-api-key: ${{ secrets.STRIPE_API_KEY }}
           stripe-webhook-secret: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
           webhook-url: ${{ secrets.WEBHOOK_URL }}
-          state-url: ${{ secrets.STATE_URL }}
+          replay-webhook-url: http://127.0.0.1:8765/stripe/webhook
+          state-url: http://127.0.0.1:8765/state
           state-token: ${{ secrets.STATE_TOKEN }}
           slack-webhook-url: ${{ secrets.SLACK_WEBHOOK_URL }}
           stripe-api-version: "2026-11-18.endive"
