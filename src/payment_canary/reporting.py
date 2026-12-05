@@ -7,19 +7,19 @@ from payment_canary.models import CheckResult
 
 
 def render_log(results: Sequence[CheckResult]) -> str:
-    """Plain-text report for job logs. Maps ok to pass."""
+    """Plain-text report for job logs. Status words match the markdown table."""
     lines = ["payment-canary report", ""]
     if not results:
-        lines.extend(["checks: fail — No checks ran.", "", "Summary: 0 pass, 1 fail"])
+        lines.extend(["checks: fail — No checks ran.", "", "Summary: 0 ok, 1 fail"])
         return "\n".join(lines) + "\n"
     for result in results:
-        status = _display_status(result.status)
+        status = result.status
         reason = _one_line(result.detail)
         lines.append(f"{result.name}: {status} — {reason}")
         if status == "fail":
             lines.append(f"  error: {reason}")
     ok, failed, skipped, unverified = _counts(results)
-    summary = f"Summary: {ok} pass, {failed} fail"
+    summary = f"Summary: {ok} ok, {failed} fail"
     if skipped:
         summary += f", {skipped} skipped"
     if unverified:
@@ -69,10 +69,6 @@ def emit_report(
         return
     with open(path, "a", encoding="utf-8") as handle:
         handle.write(render_markdown(results))
-
-
-def _display_status(status: str) -> str:
-    return "pass" if status == "ok" else status
 
 
 def _one_line(detail: str) -> str:

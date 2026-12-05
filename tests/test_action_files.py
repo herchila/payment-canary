@@ -46,6 +46,7 @@ def test_ci_actions_run_on_node_24_generations() -> None:
     assert "actionlint_version=1.7.12" in workflow
     assert "shellcheck_version=0.12.0" in workflow
     assert "examples/workflows/*.yml" in workflow
+    assert "examples/consumer-workflow.yml" in workflow
     assert "secrets.STATE_TOKEN" in deployed
     assert "environment: sandbox" in deployed
     assert "http://127.0.0.1:8765/stripe/webhook" in deployed
@@ -54,3 +55,16 @@ def test_ci_actions_run_on_node_24_generations() -> None:
     assert "REPLAY_WEBHOOK_URL: ${{ inputs.replay-webhook-url }}" in action
     assert "PAYMENT_CANARY_COMMAND: ${{ inputs.command }}" in action
     assert "self-test)" in action
+    assert "working-directory: ${{ github.action_path }}" in action
+    assert "UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/payment-canary-venv" in action
+    consumer = (ROOT / "examples/consumer-workflow.yml").read_text(encoding="utf-8")
+    assert "uses: herchila/payment-canary@v0" in consumer
+    assert "actions/checkout" not in consumer
+    assert "stripe-api-key: ${{ secrets.STRIPE_API_KEY }}" in consumer
+    assert "state-url: ${{ secrets.STATE_URL }}" in consumer
+    assert "mp-access-token: ${{ secrets.MP_ACCESS_TOKEN }}" in consumer
+    assert "sk_test_" not in consumer
+    assert "sk_live_" not in consumer
+    assert "whsec_" not in consumer
+    assert "APP_USR-" not in consumer
+    assert "TEST-" not in consumer

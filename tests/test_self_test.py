@@ -98,9 +98,9 @@ def test_self_test_passes_against_the_reference_receiver(monkeypatch) -> None:
         process.terminate()
         process.wait(timeout=10)
     assert result.exit_code == 0, result.output
-    assert "stripe.replay: pass —" in result.stdout
-    assert "stripe.out_of_order: pass —" in result.stdout
-    assert "Summary: 2 pass, 0 fail" in result.stdout
+    assert "stripe.replay: ok —" in result.stdout
+    assert "stripe.out_of_order: ok —" in result.stdout
+    assert "Summary: 2 ok, 0 fail" in result.stdout
     assert SECRET not in result.stdout
     assert TOKEN not in result.stdout
     assert "api.stripe.com" not in result.stdout

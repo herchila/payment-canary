@@ -1,3 +1,5 @@
+# In-repo example. Checkout is required because this file uses the local action (./).
+# Another repository should copy examples/consumer-workflow.yml instead.
 name: payment-canary
 
 on:

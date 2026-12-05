@@ -48,11 +48,13 @@ A non-2xx response fails the check with `STATE_URL returned HTTP <code>.` The bo
 
 ## Local reference receiver
 
-`examples/receiver/app.py` is the runnable copy of this contract. It keeps the store in memory. `POST /stripe/webhook` checks `Stripe-Signature` with `STRIPE_WEBHOOK_SECRET`. `GET /state` is the canary's `STATE_URL`. `GET /health` is only for startup.
+`examples/receiver/app.py` is a reference implementation of this contract. It is not for production. The store is process memory, a restart forgets every payment, and the only access check is an optional bearer token. Do not deploy it.
+
+The demo workflow in this repository starts that process on `127.0.0.1:8765` and sends replay and out-of-order there. A real application uses its own webhook endpoint and its own `STATE_URL`. The round trip still uses the public `WEBHOOK_URL`, because Stripe has to reach that host.
+
+`POST /stripe/webhook` checks `Stripe-Signature` with `STRIPE_WEBHOOK_SECRET`. `GET /state` is the canary's `STATE_URL`. `GET /health` is only for startup.
 
 Status follows event order, not arrival order. The key is `(created, type rank)`. `payment_intent.succeeded` ranks above `payment_intent.created` when `created` is equal. An older event that arrives after a newer one does not change `status`. `count` is `len(event_ids)`.
-
-The manual workflow runs this process on `127.0.0.1:8765`, sends replay and out-of-order there, and leaves the round trip on the public `WEBHOOK_URL`.
 
 ```bash
 uv run uvicorn --app-dir examples receiver.app:app --host 127.0.0.1 --port 8765

@@ -1,97 +1,139 @@
 name: Payment canary
 description: >
-  Run payment-canary. Mercado Pago checks run only when mp-access-token is set.
-  Use a Stripe test key and a Mercado Pago TEST- token for anything that creates a payment.
+  Run payment-canary from any repository:
+  uses: herchila/payment-canary@v0
+  The only required input is a Stripe test key. Mercado Pago checks run only
+  when mp-access-token is set. Anything that creates a payment must use a
+  Stripe test key and, for Mercado Pago, a TEST- token.
 
 inputs:
   stripe-api-key:
-    description: Stripe API key passed as STRIPE_API_KEY. Do not use sk_live_.
+    description: >
+      Stripe API key (STRIPE_API_KEY). Required. Use sk_test_ or rk_test_.
+      Do not use sk_live_. self-test does not call Stripe, but the input is
+      still required so a workflow cannot omit the key by accident.
     required: true
   webhook-url:
     description: >
-      WEBHOOK_URL. Public http(s) URL Stripe calls. Used by the round trip and
-      by drift. Replay and out-of-order use it only when replay-webhook-url is empty.
+      Public http(s) URL your app exposes for Stripe (WEBHOOK_URL). The round
+      trip and the drift check use it. Replay and out-of-order use it when
+      replay-webhook-url is empty. Leave empty to skip URL-based matching.
     required: false
     default: ""
   replay-webhook-url:
     description: >
-      REPLAY_WEBHOOK_URL. Optional http(s) URL for stripe replay and out-of-order.
-      Defaults to webhook-url.
+      Optional http(s) URL for stripe replay and out-of-order
+      (REPLAY_WEBHOOK_URL). Defaults to webhook-url. A real app sets this to
+      the same webhook as webhook-url. The lab demo in this repo points it at
+      a local receiver instead.
     required: false
     default: ""
   stripe-webhook-secret:
-    description: STRIPE_WEBHOOK_SECRET (whsec_...).
+    description: >
+      Stripe webhook signing secret, whsec_... (STRIPE_WEBHOOK_SECRET).
+      Required for replay and out-of-order. Never a live secret from a
+      different endpoint than webhook-url.
     required: false
     default: ""
   state-url:
-    description: STATE_URL. Optional idempotency and final-state endpoint.
+    description: >
+      Your app's state endpoint (STATE_URL). GET with provider and ref.
+      Replay is ok only when the JSON count is 1. Out-of-order is skipped
+      when this is empty. See the STATE_URL contract in the README.
     required: false
     default: ""
   state-token:
     description: >
-      STATE_TOKEN. Optional bearer token for STATE_URL. Sent as
-      Authorization and never logged. Leave empty to send no auth header.
+      Optional bearer token for STATE_URL (STATE_TOKEN). Sent as
+      Authorization: Bearer and never logged. Leave empty to send no auth header.
     required: false
     default: ""
   slack-webhook-url:
-    description: SLACK_WEBHOOK_URL. Optional https Slack incoming webhook.
+    description: >
+      Optional Slack incoming webhook, https only (SLACK_WEBHOOK_URL).
+      A short summary is posted. The URL is not logged.
     required: false
     default: ""
   stripe-api-version:
-    description: PAYMENT_CANARY_STRIPE_API_VERSION pinned for the drift check.
+    description: >
+      API version the drift check expects on the webhook endpoint
+      (PAYMENT_CANARY_STRIPE_API_VERSION). Example: 2026-11-18.endive.
+      Drift fails when this is empty.
     required: false
     default: ""
   amount:
-    description: PAYMENT_CANARY_AMOUNT in minor units.
+    description: >
+      Charge amount (PAYMENT_CANARY_AMOUNT). Integer from 1 to 2000.
+      Stripe minor units (50 is $0.50 when currency is usd). Mercado Pago
+      receives the same integer as transaction_amount in major units.
     required: false
     default: "50"
   currency:
-    description: PAYMENT_CANARY_CURRENCY.
+    description: >
+      Stripe currency, 3-letter ISO code (PAYMENT_CANARY_CURRENCY).
+      Mercado Pago uses the currency of the access token's account.
     required: false
     default: "usd"
   timeout-seconds:
-    description: PAYMENT_CANARY_TIMEOUT_SECONDS.
+    description: >
+      How long to poll Stripe for the event and for pending deliveries
+      (PAYMENT_CANARY_TIMEOUT_SECONDS). Default 60. Maximum 900.
     required: false
     default: "60"
   poll-interval-seconds:
-    description: PAYMENT_CANARY_POLL_INTERVAL_SECONDS.
+    description: >
+      Delay between Stripe polls (PAYMENT_CANARY_POLL_INTERVAL_SECONDS).
+      Default 2. Maximum 120.
     required: false
     default: "2"
   http-timeout-seconds:
-    description: PAYMENT_CANARY_HTTP_TIMEOUT_SECONDS.
+    description: >
+      Timeout for each HTTP call, including webhook, Mercado Pago, and
+      STATE_URL (PAYMENT_CANARY_HTTP_TIMEOUT_SECONDS). Default 20. Maximum 120.
     required: false
     default: "20"
   event-id:
-    description: PAYMENT_CANARY_EVENT_ID. Optional replay target.
+    description: >
+      Optional Stripe event to replay instead of the one from this run
+      (PAYMENT_CANARY_EVENT_ID).
     required: false
     default: ""
   payment-intent-id:
-    description: PAYMENT_CANARY_PAYMENT_INTENT_ID. Optional out-of-order target.
+    description: >
+      Optional PaymentIntent for the out-of-order check
+      (PAYMENT_CANARY_PAYMENT_INTENT_ID).
     required: false
     default: ""
   expected-status:
-    description: PAYMENT_CANARY_EXPECTED_STATUS.
+    description: >
+      Status out-of-order requires from STATE_URL
+      (PAYMENT_CANARY_EXPECTED_STATUS). Default succeeded.
+      The check is ok only when status equals this value.
     required: false
     default: "succeeded"
   mp-access-token:
     description: >
-      MP_ACCESS_TOKEN. Optional. When empty, Mercado Pago checks are not run.
-      A payment is created only when this is a TEST- token.
+      Mercado Pago access token (MP_ACCESS_TOKEN). Leave empty to run Stripe
+      only. A payment is created only when the value starts with TEST-.
     required: false
     default: ""
   mp-webhook-secret:
-    description: MP_WEBHOOK_SECRET. Optional. Required by mp replay when the token is set.
+    description: >
+      Mercado Pago webhook secret (MP_WEBHOOK_SECRET). Required by mp replay
+      when mp-access-token is set. Not logged.
     required: false
     default: ""
   mp-webhook-url:
-    description: MP_WEBHOOK_URL. Optional http(s) URL. Required by mp replay when the token is set.
+    description: >
+      Public http(s) URL of your app's Mercado Pago webhook (MP_WEBHOOK_URL).
+      Required by mp replay when mp-access-token is set.
     required: false
     default: ""
   command:
     description: >
-      payment-canary subcommand. `run` executes every configured check.
-      `self-test` posts synthetic signed events to the replay URL and reads
-      STATE_URL. It does not call Stripe.
+      payment-canary subcommand. run executes every configured check.
+      self-test posts synthetic signed events and reads STATE_URL. It does
+      not call Stripe.
     required: false
     default: "run"
 
@@ -105,7 +147,7 @@ runs:
 
     - name: Run payment-canary
       shell: bash
-      working-directory: ${{ github.workspace }}
+      working-directory: ${{ github.action_path }}
       env:
         STRIPE_API_KEY: ${{ inputs.stripe-api-key }}
         WEBHOOK_URL: ${{ inputs.webhook-url }}
@@ -128,6 +170,7 @@ runs:
         MP_WEBHOOK_URL: ${{ inputs.mp-webhook-url }}
         PAYMENT_CANARY_COMMAND: ${{ inputs.command }}
         PAYMENT_CANARY_REPORT: ${{ runner.temp }}/payment-canary-report.txt
+        UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/payment-canary-venv
       run: |
         set -euo pipefail
         case "$PAYMENT_CANARY_COMMAND" in
@@ -137,5 +180,9 @@ runs:
             exit 1
             ;;
         esac
+        if [ ! -f pyproject.toml ]; then
+          echo "payment-canary action directory has no pyproject.toml." >&2
+          exit 1
+        fi
         uv sync --locked --all-groups
         uv run payment-canary "$PAYMENT_CANARY_COMMAND" | tee "$PAYMENT_CANARY_REPORT"

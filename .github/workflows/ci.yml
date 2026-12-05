@@ -66,7 +66,7 @@ jobs:
         run: |
           set -euo pipefail
           command -v shellcheck >/dev/null
-          ./actionlint -color .github/workflows/*.yml examples/workflows/*.yml
+          ./actionlint -color .github/workflows/*.yml examples/workflows/*.yml examples/consumer-workflow.yml
 
   check-smoke:
     name: check-smoke
@@ -93,15 +93,15 @@ jobs:
           state-url: http://127.0.0.1:8765/state
           state-token: smoke-state-token
 
-      - name: Assert replay and out-of-order passed
+      - name: Assert replay and out-of-order are ok
         if: always()
         run: |
           set -euo pipefail
           report="${{ runner.temp }}/payment-canary-report.txt"
           test -f "$report"
-          grep -F "stripe.replay: pass —" "$report"
-          grep -F "stripe.out_of_order: pass —" "$report"
-          grep -F "Summary: 2 pass, 0 fail" "$report"
+          grep -F "stripe.replay: ok —" "$report"
+          grep -F "stripe.out_of_order: ok —" "$report"
+          grep -F "Summary: 2 ok, 0 fail" "$report"
 
       - name: Receiver log
         if: always() && steps.start-receiver.outcome != 'skipped'

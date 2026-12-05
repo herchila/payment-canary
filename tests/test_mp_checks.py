@@ -28,7 +28,7 @@ def test_roundtrip_creates_an_approved_payment() -> None:
         payment_calls = [call for call in respx.calls if call.request.url.path == "/v1/payments"]
 
     assert result.exit_code == 0, result.output
-    assert "mp.roundtrip: pass —" in result.stdout
+    assert "mp.roundtrip: ok —" in result.stdout
     assert "status approved" in result.stdout
     assert TEST_TOKEN not in result.stdout
     assert len(payment_calls) == 1
@@ -74,7 +74,7 @@ def test_replay_posts_the_signed_notification_twice_and_requires_count_one() -> 
         result = runner.invoke(app, ["mp", "replay"], env=_env(STATE_URL=STATE))
 
     assert result.exit_code == 0, result.output
-    assert "mp.replay: pass —" in result.stdout
+    assert "mp.replay: ok —" in result.stdout
     assert webhook.call_count == 2
     assert state.call_count == 1
     first, second = webhook.calls
@@ -226,7 +226,7 @@ def test_reconcile_passes_when_every_reference_matches() -> None:
         result = runner.invoke(app, ["mp", "reconcile"], env=_env(STATE_URL=STATE))
 
     assert result.exit_code == 0, result.output
-    assert "mp.reconcile: pass —" in result.stdout
+    assert "mp.reconcile: ok —" in result.stdout
     assert "Checked 1 payments" in result.stdout
 
 
@@ -256,7 +256,7 @@ def test_run_includes_mercadopago_when_the_token_is_set() -> None:
         )
 
     assert result.exit_code == 0, result.output
-    assert "mp.roundtrip: pass —" in result.stdout
+    assert "mp.roundtrip: ok —" in result.stdout
     assert "mp.replay: unverified —" in result.stdout
     assert "mp.reconcile: skipped —" in result.stdout
 
