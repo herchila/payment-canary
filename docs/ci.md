@@ -16,7 +16,7 @@ Do not copy this workflow into an application. The real path is your webhook URL
 | --- | --- |
 | `check` | `ruff check`, `ruff format --check`, and `pytest`. |
 | `check-actionlint` | shellcheck 0.12.0 and actionlint 1.7.12 on every workflow under `.github/workflows/` and `examples/workflows/`. |
-| `check-smoke` | Starts the lab receiver, runs the composite action with `command: self-test` and a dummy `whsec_` value, and asserts `stripe.replay` and `stripe.out_of_order` are `ok`. Self-test delivers the replay event once before the check, so the ok result is an already-applied event. |
+| `check-smoke` | Starts the lab receiver, runs the composite action with `command: self-test` and a dummy `whsec_` value, and asserts `stripe.replay` and `stripe.out_of_order` are `ok`. It also requires the report to contain `applied increased by 0`, the sentence printed when the replay does not apply the event again. Removing the pre-delivery makes that sentence `applied increased by 1`, and the job fails. |
 | `check-smoke-dedup-off` | Starts the same receiver with `RECEIVER_DEDUP=0`. Self-test delivers the event once, then the replay applies it twice more, and the job asserts `stripe.replay` fails because applied increased by 2. That failure is the expected result. On failure it prints the receiver log. |
 
 `check-smoke` does not use GitHub secrets and does not call Stripe, so it does not cover the round trip, failed deliveries, drift, or Mercado Pago. Mercado Pago verdicts are unit-tested with mocks only. A real-app run has not happened.
