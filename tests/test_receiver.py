@@ -1,5 +1,6 @@
 """Verify the lab receiver, not a real app."""
 
+import hmac
 import json
 import time
 
@@ -7,6 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from payment_canary.events import build_payment_intent_event
+from payment_canary.state import PaymentState, require_idempotent_replay
 from payment_canary.webhooks import sign_webhook_payload
 from receiver.app import create_app, create_app_from_env
 
@@ -122,8 +124,16 @@ def test_bad_signature_is_rejected_and_stores_nothing() -> None:
     assert missing.status_code == 404
 
 
-def test_state_requires_the_bearer_token_when_configured() -> None:
-    """Verify the lab receiver, not a real app."""
+def test_state_requires_the_bearer_token_when_configured(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verify the lab receiver, not a real app. A wrong token is 401."""
+    compared: list[tuple[bytes, bytes]] = []
+    real = hmac.compare_digest
+
+    def spy(left: bytes, right: bytes) -> bool:
+        compared.append((left, right))
+        return real(left, right)
+
+    monkeypatch.setattr("receiver.app.hmac.compare_digest", spy)
     client = _client(token=TOKEN)
     payload = build_payment_intent_event(
         event_id="evt_auth",
@@ -149,6 +159,59 @@ def test_state_requires_the_bearer_token_when_configured() -> None:
     assert ok.status_code == 200
     assert ok.json()["applied"] == 1
     assert TOKEN not in ok.text
+    expected = f"Bearer {TOKEN}".encode()
+    assert (b"Bearer nope", expected) in compared
+    assert (expected, expected) in compared
+
+
+def test_created_succeeded_then_replay_is_ok() -> None:
+    """Verify the lab receiver, not a real app.
+
+    created and succeeded already applied twice. Replaying a later event twice
+    adds two deliveries and one apply, which is ok.
+    """
+    client = _client()
+    created = build_payment_intent_event(
+        event_id="evt_created",
+        event_type="payment_intent.created",
+        payment_intent_id="pi_cycle",
+        status="requires_payment_method",
+        created=100,
+    )
+    succeeded = build_payment_intent_event(
+        event_id="evt_ok",
+        event_type="payment_intent.succeeded",
+        payment_intent_id="pi_cycle",
+        status="succeeded",
+        created=101,
+    )
+    assert _post(client, created).status_code == 200
+    assert _post(client, succeeded).status_code == 200
+    before = client.get("/state", params={"provider": "stripe", "ref": "pi_cycle"}).json()
+    assert before["deliveries"] == 2
+    assert before["applied"] == 2
+    replay = build_payment_intent_event(
+        event_id="evt_replay",
+        event_type="payment_intent.succeeded",
+        payment_intent_id="pi_cycle",
+        status="succeeded",
+        created=102,
+    )
+    assert _post(client, replay).status_code == 200
+    assert _post(client, replay).status_code == 200
+    after = client.get("/state", params={"provider": "stripe", "ref": "pi_cycle"}).json()
+    require_idempotent_replay(_state(before), _state(after))
+    assert after["deliveries"] == 4
+    assert after["applied"] == 3
+
+
+def _state(body: dict) -> PaymentState:
+    return PaymentState(
+        status=body["status"],
+        deliveries=body["deliveries"],
+        applied=body["applied"],
+        updated_at=body["updated_at"],
+    )
 
 
 def test_lab_receiver_dedup_off_applies_every_delivery(monkeypatch: pytest.MonkeyPatch) -> None:

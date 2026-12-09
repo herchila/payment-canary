@@ -2,8 +2,9 @@
 
 The event comes from the round trip in this run, unless `PAYMENT_CANARY_EVENT_ID`
 is set, in which case that event is retrieved. Both POSTs send the same body and
-the same `Stripe-Signature`. When `STATE_URL` is set, the check is ok only when
-`deliveries >= 2` and `applied == 1`.
+the same `Stripe-Signature`. When `STATE_URL` is set, the check reads it before
+the posts and again after them. It is ok only when deliveries increased by at
+least 2 and applied increased by 1. A 404 before the posts counts as 0 and 0.
 """
 
 import time
@@ -82,6 +83,18 @@ class StripeReplayCheck:
         timestamp = int(self._now())
         timeout = self._settings.stripe.http_timeout_seconds
         with httpx.Client(timeout=timeout) as client:
+            before = (
+                fetch_payment_state(
+                    client,
+                    webhook.state_url,
+                    provider="stripe",
+                    ref=ref,
+                    token=webhook.state_token,
+                    missing_is_zero=True,
+                )
+                if webhook.state_url
+                else None
+            )
             for attempt in (1, 2):
                 post_signed_webhook(
                     client,
@@ -91,23 +104,24 @@ class StripeReplayCheck:
                     timestamp,
                     attempt=attempt,
                 )
-            if not webhook.state_url:
+            if before is None:
                 raise CheckUnverified(
                     f"Delivered event twice to the webhook (both 2xx) for {ref}. "
                     "STATE_URL is not set, so idempotency is unverified."
                 )
-            state = fetch_payment_state(
+            after = fetch_payment_state(
                 client,
                 webhook.state_url,
                 provider="stripe",
                 ref=ref,
                 token=webhook.state_token,
             )
-        require_idempotent_replay(state)
+        require_idempotent_replay(before, after)
         return (
             f"Delivered event twice to the webhook for {ref}. "
-            f"STATE_URL status is {state.status}, deliveries is {state.deliveries}, "
-            "and applied is 1."
+            f"STATE_URL status is {after.status}. "
+            f"Replay deliveries increased by {after.deliveries - before.deliveries} "
+            "and applied increased by 1."
         )
 
     def _payload(self) -> str:

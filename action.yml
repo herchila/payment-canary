@@ -38,7 +38,8 @@ inputs:
   state-url:
     description: >
       Your app's state endpoint (STATE_URL). GET with provider and ref.
-      Replay is ok only when deliveries is at least 2 and applied is 1.
+      Replay reads it before and after the two posts. Ok when deliveries
+      increases by at least 2 and applied increases by 1.
       Out-of-order is skipped when this is empty. See the README contract.
     required: false
     default: ""

@@ -32,23 +32,25 @@ HTTP 2xx and a JSON object. Contract v2:
 | --- | --- | --- |
 | `status` | yes | Non-empty string. Latest state stored for `ref`. |
 | `deliveries` | yes | Integer. Webhook deliveries received for `ref`, including duplicates. A boolean is not an integer. |
-| `applied` | yes | Integer. Times the handler applied a state change for `ref`. A duplicate that dedup drops does not increment it. |
-| `updated_at` | yes | Non-empty ISO-8601 string. The canary does not compare it. |
+| `applied` | yes | Integer. Times the handler applied a state change for `ref`. It increases by 1 only when stored state changes. A duplicate that dedup drops does not increment it. `payment_intent.created` then `payment_intent.succeeded` is two changes, so `applied` is 2. |
+| `updated_at` | yes | Non-empty ISO-8601 string. The canary does not compare it. A missing `updated_at` is `unverified`. |
 
-A non-2xx response fails the check with `STATE_URL returned HTTP <code>.` The body is not logged. A body that is not JSON, or not a JSON object, fails the same way. A missing field, a boolean, or a non-integer `deliveries` or `applied` is `unverified` with a short message. It does not raise.
+A non-2xx response fails the check with `STATE_URL returned HTTP <code>.` The body is not logged. A body that is not JSON, or not a JSON object, fails the same way. A missing field, a boolean, or a non-integer `deliveries` or `applied` is `unverified` with a short message. It does not raise. A v1 body (`count` and `event_ids` only) is `unverified`.
 
 ## Replay verdicts
 
-`stripe.replay` and `mp.replay` use the same rules. Both webhook POSTs must be 2xx before the GET.
+`stripe.replay` and `mp.replay` use the same rules. Both read `STATE_URL` immediately before the two webhook POSTs and again after both POSTs are 2xx. The verdict uses the difference. A 404 on the before read counts as deliveries 0 and applied 0. A 404 on the after read fails the check. Earlier state changes on the same ref are not themselves a failure: `applied` 2 from `created` plus `succeeded` stays ok when the replay adds two deliveries and one apply.
 
 | Verdict | When |
 | --- | --- |
-| `ok` | `deliveries >= 2` and `applied == 1` |
-| `fail` | `applied >= 2`, or `deliveries >= 2` and `applied` is not 1 |
-| `unverified` | `deliveries < 2` (the replay never reached the app), or a required field is missing or not an integer |
+| `ok` | Δdeliveries >= 2 and Δapplied == 1 |
+| `fail` | Δapplied >= 2, or Δdeliveries >= 2 and Δapplied is not 1 (including 0) |
+| `unverified` | Δdeliveries < 2, unless Δapplied >= 2, which is `fail`. Also a required field missing or not an integer |
 | `unverified` (no GET) | `STATE_URL` is unset. The two POSTs were still 2xx. |
 
-`stripe.out_of_order` is skipped when `STATE_URL` is unset and sends nothing. When it is set, the check reads this v2 object and is ok only when `status` equals `PAYMENT_CANARY_EXPECTED_STATUS` (default `succeeded`). It does not compare `deliveries` or `applied`.
+Mercado Pago replay verdicts in this repository are unit-tested with mocks only. A real-app run has not happened. The lab receiver speaks Stripe.
+
+`stripe.out_of_order` is skipped when `STATE_URL` is unset and sends nothing. When it is set, the check reads this v2 object once, after the posts, and is ok only when `status` equals `PAYMENT_CANARY_EXPECTED_STATUS` (default `succeeded`). It does not compare `deliveries` or `applied`. A body it cannot parse is `unverified`.
 
 `mp.reconcile` is skipped when `STATE_URL` is unset. Otherwise each payment from the last 24 hours must have `applied >= 1` and `status` equal to that payment's Mercado Pago status (`approved` for a canary payment). `applied` 0 fails as missing.
 
@@ -73,6 +75,7 @@ The sketch below is the same idea with a database. The file above is the one thi
 ```python
 """Sketch only. Not imported by payment-canary."""
 
+import hmac
 from datetime import datetime, timezone
 
 from fastapi import Depends, FastAPI, Header, HTTPException
@@ -86,7 +89,9 @@ STATE_TOKEN = "replace-with-the-same-secret-as-STATE_TOKEN"
 
 
 def require_token(authorization: str | None = Header(default=None)) -> None:
-    if authorization != f"Bearer {STATE_TOKEN}":
+    expected = f"Bearer {STATE_TOKEN}".encode()
+    supplied = (authorization or "").encode()
+    if not hmac.compare_digest(supplied, expected):
         raise HTTPException(status_code=401)
 
 
@@ -105,7 +110,7 @@ def record_webhook(
         payment = PaymentRecord(
             provider=provider,
             ref=ref,
-            status=status,
+            status="",
             deliveries=0,
             applied=0,
             updated_at=now,
@@ -113,8 +118,11 @@ def record_webhook(
         session.add(payment)
     payment.deliveries += 1
     already = session.scalar(select(ProcessedEvent).where(ProcessedEvent.event_id == event_id))
-    if already is None:
-        session.add(ProcessedEvent(event_id=event_id, provider=provider, ref=ref))
+    if already is not None:
+        session.commit()
+        return
+    session.add(ProcessedEvent(event_id=event_id, provider=provider, ref=ref))
+    if payment.status != status:
         payment.applied += 1
         payment.status = status
         payment.updated_at = now
@@ -144,10 +152,10 @@ def payment_state(
     }
 ```
 
-`applied` stays 1 when the same event id is delivered twice. It becomes 2 or more only if the handler applies the event again. That is the failure `stripe.replay` and `mp.replay` look for. `deliveries` is 2 after a replay even when `applied` is 1.
+`applied` increases by 1 only when the handler applies a state change. Two different events that each change status make `applied` 2, and that is correct. A repeated event id does not increment it. Replay compares the before and after reads, not the cumulative totals.
 
 ## Migrating from v1
 
-v1 returned `count` (distinct event ids) and `event_ids`. Both fields are removed. A handler that dedups by event id and reports only `count` cannot show a double apply: the duplicate never increases `count`, so a replay looked successful even when the app applied it twice. v2 counts every delivery in `deliveries` and counts handler applications in `applied`. Replay is ok only when `deliveries >= 2` and `applied == 1`. A v1 body is `unverified`, not `ok`.
+v1 returned `count` (distinct event ids) and `event_ids`. Both fields are removed. A handler that dedups by event id and reports only `count` cannot show a double apply: the duplicate never increases `count`, so a replay looked successful even when the app applied it twice. v2 counts every delivery in `deliveries` and counts state changes in `applied`. Replay is ok only when the two posts increase deliveries by at least 2 and applied by 1. A v1 body is `unverified`, not `ok`.
 
 Stripe `ref` is the PaymentIntent id on the event. Mercado Pago `ref` is `external_reference` on the payment, which the notification does not carry; the receiver loads the payment and stores that reference.

@@ -47,9 +47,11 @@ Authorization: Bearer <STATE_TOKEN>
 | Field | Rule |
 | --- | --- |
 | `status` | Latest status you stored for that ref. For a canary payment that is `approved`. Replay does not compare it. Reconcile requires it to equal the payment's Mercado Pago status. |
-| `deliveries` | Webhook deliveries for that ref, including duplicates. Replay is `unverified` when this is below 2. |
-| `applied` | Times the handler applied a state change. Replay is ok only when this is 1 after at least 2 deliveries. 2 or more fails. |
-| `updated_at` | ISO-8601 time of the last change. The canary requires a non-empty string and does not compare it. |
+| `deliveries` | Webhook deliveries for that ref, including duplicates. |
+| `applied` | Times the handler applied a state change. +1 only when stored state changes. `created` then `succeeded` is 2, and that is correct. |
+| `updated_at` | ISO-8601 time of the last change. The canary requires a non-empty string and does not compare it. A missing value is `unverified`. |
+
+Replay reads this endpoint before its two posts and again after them. A 404 on the before read counts as 0 and 0. The check is ok only when deliveries increased by at least 2 and applied increased by 1. Δapplied of 2 or more fails. Δapplied of 0 after two deliveries fails. Δdeliveries below 2 is `unverified`, unless Δapplied is 2 or more, which fails. Mercado Pago verdicts in this repository are unit-tested with mocks only. A real-app run has not happened.
 
 Record the notification id in the same transaction as the status update. Do not trust the notification body for the status: read the payment from the API. If that payment has `live_mode` true, do not store it while this endpoint is enabled.
 
@@ -79,7 +81,7 @@ Export the variables in [configuration.md](configuration.md). Still test keys on
 The job log is the report. One line per check, then a summary:
 
 ```text
-mp.replay: ok — STATE_URL applied is 1.
+mp.replay: ok — Replay deliveries increased by 2 and applied increased by 1.
 Summary: N ok, 0 fail
 ```
 
@@ -90,7 +92,7 @@ Stripe checks are in the same report. `N` is how many checks finished `ok`.
 | `ok` | That assertion held. |
 | `fail` | Read the `error:` line under it. The job exits non-zero. |
 | `skipped` | An optional input was missing, so the check did not call the provider. Reconcile is skipped when `STATE_URL` is empty. |
-| `unverified` | Idempotency was not checked: `STATE_URL` was empty, fewer than 2 deliveries were recorded, or a state field was missing or not an integer. This is not `ok`. |
+| `unverified` | Idempotency was not checked: `STATE_URL` was empty, deliveries increased by less than 2, or a state field was missing or not an integer. This is not `ok`. |
 
 `skipped` and `unverified` do not by themselves fail the job. The step summary repeats the rows as a markdown table when GitHub sets `GITHUB_STEP_SUMMARY`.
 

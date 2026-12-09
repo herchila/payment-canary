@@ -68,13 +68,13 @@ def test_replay_posts_the_signed_notification_twice_and_requires_count_one() -> 
     with respx.mock:
         _install_roundtrip(payment_id=4242)
         webhook = respx.post(WEBHOOK).mock(return_value=httpx.Response(204))
-        state = respx.get(STATE).mock(return_value=httpx.Response(200, json=_state("approved")))
+        state = respx.get(STATE).mock(side_effect=_baseline_then(_state("approved")))
         result = runner.invoke(app, ["mp", "replay"], env=_env(STATE_URL=STATE))
 
     assert result.exit_code == 0, result.output
     assert "mp.replay: ok —" in result.stdout
     assert webhook.call_count == 2
-    assert state.call_count == 1
+    assert state.call_count == 2
     first, second = webhook.calls
     assert first.request.content == second.request.content
     assert first.request.headers["x-signature"] == second.request.headers["x-signature"]
@@ -107,6 +107,7 @@ def test_replay_without_state_is_unverified() -> None:
 def test_replay_fails_when_the_second_post_is_not_2xx() -> None:
     with respx.mock:
         _install_roundtrip()
+        respx.get(STATE).mock(return_value=httpx.Response(404))
         route = respx.post(WEBHOOK).mock(side_effect=[httpx.Response(204), httpx.Response(500)])
         result = runner.invoke(app, ["mp", "replay"], env=_env(STATE_URL=STATE))
 
@@ -120,11 +121,11 @@ def test_replay_fails_when_count_is_not_one() -> None:
     with respx.mock:
         _install_roundtrip()
         respx.post(WEBHOOK).mock(return_value=httpx.Response(204))
-        respx.get(STATE).mock(return_value=httpx.Response(200, json=_state("approved", applied=2)))
+        respx.get(STATE).mock(side_effect=_baseline_then(_state("approved", applied=2)))
         result = runner.invoke(app, ["mp", "replay"], env=_env(STATE_URL=STATE))
 
     assert result.exit_code == 1
-    assert "applied is 2" in result.stdout
+    assert "applied increased by 2" in result.stdout
 
 
 def test_replay_of_a_known_payment_does_not_create_one() -> None:
@@ -273,6 +274,15 @@ def _install_roundtrip(*, payment_id: int = 77, live_mode: bool = False) -> None
         )
 
     respx.post(f"{API}/v1/payments").mock(side_effect=payment)
+
+
+def _baseline_then(body: dict[str, object]):
+    pending = [httpx.Response(404), httpx.Response(200, json=body)]
+
+    def respond(_request: httpx.Request) -> httpx.Response:
+        return pending.pop(0)
+
+    return respond
 
 
 def _state(status: str, *, deliveries: int = 2, applied: int = 1) -> dict[str, object]:

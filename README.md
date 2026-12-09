@@ -51,15 +51,17 @@ Optional `Authorization: Bearer <STATE_TOKEN>` when `STATE_TOKEN` is set. The to
 {"status": "succeeded", "deliveries": 2, "applied": 1, "updated_at": "2026-12-03T18:00:00Z"}
 ```
 
+`applied` increases by 1 only when the handler applies a state change. `created` then `succeeded` makes it 2. Replay reads the endpoint before its two posts and again after them, and judges the difference. A 404 before the posts counts as 0 and 0.
+
 | Replay verdict (`stripe.replay`, `mp.replay`) | When |
 | --- | --- |
-| `ok` | `deliveries >= 2` and `applied == 1` |
-| `fail` | `applied >= 2`, or `deliveries >= 2` and `applied` is not 1 |
-| `unverified` | `deliveries < 2` (the replay never reached the app), or a required field is missing or not an integer |
+| `ok` | Δdeliveries >= 2 and Δapplied == 1 |
+| `fail` | Δapplied >= 2, or Δdeliveries >= 2 and Δapplied is not 1 |
+| `unverified` | Δdeliveries < 2, unless Δapplied >= 2 (that is `fail`). Also a required field missing or not an integer |
 
-`stripe.out_of_order` is ok when `status == PAYMENT_CANARY_EXPECTED_STATUS` (default `succeeded`). It reads this v2 object and does not compare `deliveries` or `applied`.
+`stripe.out_of_order` is ok when `status == PAYMENT_CANARY_EXPECTED_STATUS` (default `succeeded`). It reads this v2 object once and does not compare `deliveries` or `applied`. A body it cannot parse is `unverified`.
 
-Stripe `ref` is the PaymentIntent id (`pi_...`). Mercado Pago `ref` is the payment `external_reference` (`payment-canary-<hex>`), not the Mercado Pago payment id. Without `STATE_URL`, replay is `unverified` and out-of-order is `skipped`.
+Stripe `ref` is the PaymentIntent id (`pi_...`). Mercado Pago `ref` is the payment `external_reference` (`payment-canary-<hex>`), not the Mercado Pago payment id. Mercado Pago replay verdicts in this repository are unit-tested with mocks only. A real-app run has not happened. Without `STATE_URL`, replay is `unverified` and out-of-order is `skipped`.
 
 Contract v2 removed `count` and `event_ids`. Field rules and a short migration note: [docs/state-endpoint.md](docs/state-endpoint.md).
 
@@ -70,7 +72,7 @@ Contract v2 removed `count` and `event_ids`. Field rules and a short migration n
 | `ok` | The check finished and the assertion held. |
 | `fail` | The assertion did not hold, or that check's configuration was rejected. The process exits non-zero. |
 | `skipped` | A required optional input was absent, so the check did not call the provider. |
-| `unverified` | Idempotency was not checked: `STATE_URL` was unset, fewer than 2 deliveries were recorded, or a state field was missing or not an integer. This is not `ok`. |
+| `unverified` | Idempotency was not checked: `STATE_URL` was unset, deliveries increased by less than 2, or a state field was missing or not an integer. This is not `ok`. |
 
 `skipped` and `unverified` are reported and do not by themselves change the exit code.
 

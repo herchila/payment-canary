@@ -3,9 +3,10 @@
 The body, `x-request-id`, and `x-signature` are identical on both calls. The
 manifest is `id:<data.id>;request-id:<x-request-id>;ts:<ts>;`. `data.id` is the
 Mercado Pago payment id. `STATE_URL` is queried with `provider=mercadopago` and
-`ref` set to the payment's `external_reference`. The check is ok only when
-`deliveries >= 2` and `applied == 1`. Without `STATE_URL` the delivery is
-reported as unverified.
+`ref` set to the payment's `external_reference`. The check reads `STATE_URL`
+before the posts and again after them. It is ok only when deliveries increased
+by at least 2 and applied increased by 1. A 404 before the posts counts as 0
+and 0. Without `STATE_URL` the delivery is reported as unverified.
 """
 
 import time
@@ -81,7 +82,20 @@ class MercadoPagoReplayCheck:
         request_id = str(uuid.uuid4())
         timestamp = int(self._now())
         timeout = self._settings.stripe.http_timeout_seconds
+        state_url = self._settings.webhook.state_url
         with httpx.Client(timeout=timeout, follow_redirects=False) as client:
+            before = (
+                fetch_payment_state(
+                    client,
+                    state_url,
+                    provider=_PROVIDER,
+                    ref=external_reference,
+                    token=self._settings.webhook.state_token,
+                    missing_is_zero=True,
+                )
+                if state_url
+                else None
+            )
             for attempt in (1, 2):
                 post_signed_notification(
                     client,
@@ -93,23 +107,24 @@ class MercadoPagoReplayCheck:
                     secret=secret,
                     attempt=attempt,
                 )
-            if not self._settings.webhook.state_url:
+            if before is None:
                 raise CheckUnverified(
                     f"Delivered the notification twice (both 2xx) for {external_reference}. "
                     "STATE_URL is not set, so idempotency is unverified."
                 )
-            state = fetch_payment_state(
+            after = fetch_payment_state(
                 client,
-                self._settings.webhook.state_url,
+                state_url,
                 provider=_PROVIDER,
                 ref=external_reference,
                 token=self._settings.webhook.state_token,
             )
-        require_idempotent_replay(state)
+        require_idempotent_replay(before, after)
         return (
             f"Delivered the notification twice for external_reference {external_reference}. "
-            f"STATE_URL status is {state.status}, deliveries is {state.deliveries}, "
-            "and applied is 1."
+            f"STATE_URL status is {after.status}. "
+            f"Replay deliveries increased by {after.deliveries - before.deliveries} "
+            "and applied increased by 1."
         )
 
     def _payment(self) -> tuple[str, str]:

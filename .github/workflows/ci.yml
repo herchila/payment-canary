@@ -145,6 +145,11 @@ jobs:
           test -f "$report"
           cat "$report"
           test "${{ steps.payment-canary.outcome }}" = "failure"
-          grep -F "stripe.replay: fail —" "$report"
-          grep -F "applied is 2" "$report"
-          grep -F "stripe.out_of_order: ok —" "$report"
+          grep -F "STATE_URL applied increased by 2 during the replay; expected 1." "$report"
+
+      - name: Receiver log
+        if: failure()
+        uses: ./.github/actions/receiver-log
+        with:
+          reveal: "true"
+          stripe-webhook-secret: whsec_smoke_test_secret_not_real

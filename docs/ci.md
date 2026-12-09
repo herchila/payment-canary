@@ -17,9 +17,9 @@ Do not copy this workflow into an application. The real path is your webhook URL
 | `check` | `ruff check`, `ruff format --check`, and `pytest`. |
 | `check-actionlint` | shellcheck 0.12.0 and actionlint 1.7.12 on every workflow under `.github/workflows/` and `examples/workflows/`. |
 | `check-smoke` | Starts the lab receiver, runs the composite action with `command: self-test` and a dummy `whsec_` value, and asserts `stripe.replay` and `stripe.out_of_order` are `ok`. |
-| `check-smoke-dedup-off` | Starts the same receiver with `RECEIVER_DEDUP=0` and asserts `stripe.replay` fails because `applied` is 2. That failure is the expected result. |
+| `check-smoke-dedup-off` | Starts the same receiver with `RECEIVER_DEDUP=0` and asserts `stripe.replay` fails because applied increased by 2. That failure is the expected result. On failure it prints the receiver log. |
 
-`check-smoke` does not use GitHub secrets and does not call Stripe, so it does not cover the round trip, failed deliveries, drift, or Mercado Pago.
+`check-smoke` does not use GitHub secrets and does not call Stripe, so it does not cover the round trip, failed deliveries, drift, or Mercado Pago. Mercado Pago verdicts are unit-tested with mocks only. A real-app run has not happened.
 
 `examples/consumer-workflow.yml` is included in that actionlint run. actionlint 1.7.12 checks the workflow syntax and does not download actions outside its built-in popular-actions list, so the missing `v0` tag does not fail the job. A unit test checks that the file names `herchila/payment-canary@v0` and does not contain key material. The tag still has to exist before a consumer workflow can run.
 

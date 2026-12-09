@@ -76,6 +76,7 @@ def test_self_test_verifies_the_lab_receiver(monkeypatch: pytest.MonkeyPatch) ->
             **os.environ,
             "STRIPE_WEBHOOK_SECRET": SECRET,
             "STATE_TOKEN": TOKEN,
+            "RECEIVER_DEDUP": "1",
         },
         stdout=subprocess.DEVNULL,
         stderr=subprocess.PIPE,

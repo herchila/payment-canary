@@ -9,6 +9,10 @@ A 2xx JSON object must include `status` (non-empty string), `deliveries` and
 `applied` (integers; booleans are not integers), and `updated_at` (non-empty
 string). `count` and `event_ids` are not read. HTTP errors and bodies that are
 not JSON objects fail the check. A missing or non-integer field is unverified.
+
+Replay reads this object immediately before its two posts and again after them.
+A 404 on the before read is deliveries 0 and applied 0. The verdict uses the
+difference, so earlier state changes on the same ref are not a double apply.
 """
 
 from dataclasses import dataclass
@@ -33,6 +37,7 @@ def fetch_payment_state(
     provider: str,
     ref: str,
     token: str = "",
+    missing_is_zero: bool = False,
 ) -> PaymentState:
     headers = {"Authorization": f"Bearer {token}"} if token else {}
     try:
@@ -44,6 +49,8 @@ def fetch_payment_state(
         )
     except httpx.HTTPError as exc:
         raise CheckFailure(_public_state_error(exc, token)) from exc
+    if response.status_code == 404 and missing_is_zero:
+        return PaymentState(status="", deliveries=0, applied=0, updated_at="")
     if response.status_code < 200 or response.status_code >= 300:
         raise CheckFailure(f"STATE_URL returned HTTP {response.status_code}.")
     try:
@@ -55,16 +62,28 @@ def fetch_payment_state(
     return _parse_state(body)
 
 
-def require_idempotent_replay(state: PaymentState) -> None:
-    """Ok only when deliveries >= 2 and applied == 1. applied >= 2 fails."""
-    if state.applied >= 2:
-        raise CheckFailure(f"STATE_URL applied is {state.applied}; expected 1.")
-    if state.deliveries < 2:
-        raise CheckUnverified(
-            f"STATE_URL deliveries is {state.deliveries}; the replay never reached the app."
+def require_idempotent_replay(before: PaymentState, after: PaymentState) -> None:
+    """Ok only when the replay increased deliveries by >= 2 and applied by 1."""
+    deliveries = after.deliveries - before.deliveries
+    applied = after.applied - before.applied
+    if deliveries < 0 or applied < 0:
+        raise CheckFailure(
+            "STATE_URL counters decreased during the replay "
+            f"(deliveries {deliveries}, applied {applied})."
         )
-    if state.applied != 1:
-        raise CheckFailure(f"STATE_URL applied is {state.applied}; expected 1.")
+    if applied >= 2:
+        raise CheckFailure(
+            f"STATE_URL applied increased by {applied} during the replay; expected 1."
+        )
+    if deliveries < 2:
+        raise CheckUnverified(
+            f"STATE_URL deliveries increased by {deliveries} during the replay; "
+            "the replay never reached the app."
+        )
+    if applied != 1:
+        raise CheckFailure(
+            f"STATE_URL applied increased by {applied} during the replay; expected 1."
+        )
 
 
 def _parse_state(body: dict) -> PaymentState:

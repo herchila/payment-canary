@@ -25,6 +25,7 @@ Status follows event order, not arrival order. The key is `(created, type rank)`
 is equal. An older event that arrives after a newer one does not change `status`.
 """
 
+import hmac
 import json
 import os
 import threading
@@ -163,7 +164,8 @@ def create_app(*, webhook_secret: str, state_token: str = "", dedup: bool = True
     def state(provider: str, ref: str, request: Request) -> dict[str, object]:
         if state_token:
             authorization = request.headers.get("authorization", "")
-            if authorization != f"Bearer {state_token}":
+            expected = f"Bearer {state_token}".encode()
+            if not hmac.compare_digest(authorization.encode(), expected):
                 raise HTTPException(status_code=401, detail="Unauthorized.")
         record = store.get(provider, ref)
         if record is None:

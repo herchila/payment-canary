@@ -50,17 +50,7 @@ def _catalog() -> RunCatalog:
 def test_replay_passes_when_a_duplicate_delivery_keeps_count_at_one() -> None:
     with respx.mock:
         respx.post(WEBHOOK_URL).mock(return_value=httpx.Response(204))
-        state = respx.get(STATE_URL).mock(
-            return_value=httpx.Response(
-                200,
-                json={
-                    "status": "succeeded",
-                    "deliveries": 2,
-                    "applied": 1,
-                    "updated_at": "2026-12-03T18:00:00Z",
-                },
-            )
-        )
+        state = _replay_states(_body())
         result = StripeReplayCheck(
             _settings(STATE_TOKEN=TOKEN),
             catalog=_catalog(),
@@ -69,16 +59,17 @@ def test_replay_passes_when_a_duplicate_delivery_keeps_count_at_one() -> None:
         ).run()
 
     assert result.ok is True
-    assert "applied is 1" in result.detail
-    assert state.call_count == 1
+    assert "applied increased by 1" in result.detail
+    assert state.call_count == 2
     assert state.calls[0].request.headers["Authorization"] == f"Bearer {TOKEN}"
+    assert state.calls[1].request.headers["Authorization"] == f"Bearer {TOKEN}"
     assert TOKEN not in result.detail
 
 
 def test_replay_fails_when_count_is_two() -> None:
     with respx.mock:
         respx.post(WEBHOOK_URL).mock(return_value=httpx.Response(204))
-        respx.get(STATE_URL).mock(return_value=httpx.Response(200, json=_body(applied=2)))
+        _replay_states(_body(applied=2))
         result = StripeReplayCheck(
             _settings(),
             catalog=_catalog(),
@@ -88,8 +79,29 @@ def test_replay_fails_when_count_is_two() -> None:
         state_calls = [call for call in respx.calls if call.request.url.host == "state.test"]
 
     assert result.ok is False
-    assert "applied is 2" in result.detail
+    assert "applied increased by 2" in result.detail
     assert "Authorization" not in state_calls[0].request.headers
+
+
+def test_replay_after_created_and_succeeded_is_ok() -> None:
+    """created plus succeeded already set applied to 2. The replay adds one apply."""
+    before = _body(deliveries=2, applied=2)
+    after = _body(deliveries=4, applied=3)
+    with respx.mock:
+        respx.post(WEBHOOK_URL).mock(return_value=httpx.Response(204))
+        _replay_states(after, before=before)
+        result = StripeReplayCheck(
+            _settings(),
+            catalog=_catalog(),
+            clock=FakeClock(),
+            now=lambda: 1_700_000_000,
+        ).run()
+        methods = [call.request.method for call in respx.calls]
+
+    assert methods == ["GET", "POST", "POST", "GET"]
+    assert result.ok is True
+    assert result.unverified is False
+    assert "applied increased by 1" in result.detail
 
 
 def test_out_of_order_accepts_the_expected_final_status() -> None:
@@ -167,10 +179,17 @@ def _body(status: str = "succeeded", *, deliveries: int = 2, applied: int = 1) -
 @pytest.mark.parametrize(
     ("payload", "expect", "snippet"),
     [
-        (_body(), "ok", "applied is 1"),
-        (_body(applied=2), "fail", "applied is 2"),
+        (_body(), "ok", "applied increased by 1"),
+        (_body(applied=2), "fail", "applied increased by 2"),
+        (_body(deliveries=2, applied=0), "fail", "applied increased by 0"),
+        (_body(deliveries=1, applied=2), "fail", "applied increased by 2"),
         (_body(deliveries=1), "unverified", "never reached"),
         ({"status": "succeeded", "applied": 1, "updated_at": "t"}, "unverified", "deliveries"),
+        (
+            {"status": "succeeded", "deliveries": 2, "applied": 1},
+            "unverified",
+            "updated_at",
+        ),
         (
             {"status": "succeeded", "deliveries": "2", "applied": 1, "updated_at": "t"},
             "unverified",
@@ -181,11 +200,13 @@ def _body(status: str = "succeeded", *, deliveries: int = 2, applied: int = 1) -
             "unverified",
             "non-integer",
         ),
+        ({"count": 1, "event_ids": ["evt_1"]}, "unverified", "missing or non-integer"),
     ],
 )
 def test_replay_verdict_for_each_provider(
     provider: str, payload: dict, expect: str, snippet: str
 ) -> None:
+    """Mercado Pago rows are unit-tested with mocks only. No real Mercado Pago run."""
     env = {
         "MP_ACCESS_TOKEN": "TEST-1234567890abcdef",
         "MP_WEBHOOK_URL": WEBHOOK_URL,
@@ -195,7 +216,7 @@ def test_replay_verdict_for_each_provider(
     }
     with respx.mock:
         respx.post(WEBHOOK_URL).mock(return_value=httpx.Response(204))
-        respx.get(STATE_URL).mock(return_value=httpx.Response(200, json=payload))
+        _replay_states(payload)
         if provider == "stripe":
             result = StripeReplayCheck(
                 _settings(),
@@ -211,6 +232,44 @@ def test_replay_verdict_for_each_provider(
             ).run()
     assert result.status == expect
     assert snippet in result.detail
+
+
+def test_out_of_order_unreadable_v2_body_is_unverified() -> None:
+    with respx.mock:
+        respx.post(WEBHOOK_URL).mock(return_value=httpx.Response(200))
+        respx.get(STATE_URL).mock(
+            return_value=httpx.Response(
+                200,
+                json={
+                    "status": "succeeded",
+                    "deliveries": "2",
+                    "applied": 1,
+                    "updated_at": "t",
+                },
+            )
+        )
+        result = StripeOutOfOrderCheck(
+            _settings(),
+            clock=FakeClock(),
+            now=lambda: 1_700_000_000,
+        ).run()
+    assert result.status == "unverified"
+    assert result.unverified is True
+    assert "non-integer" in result.detail
+
+
+def _replay_states(after: dict, *, before: dict | None = None):
+    queued = [
+        httpx.Response(404) if before is None else httpx.Response(200, json=before),
+        httpx.Response(200, json=after),
+    ]
+
+    def respond(_request: httpx.Request) -> httpx.Response:
+        if not queued:
+            raise AssertionError("STATE_URL was read more than twice")
+        return queued.pop(0)
+
+    return respx.get(STATE_URL).mock(side_effect=respond)
 
 
 def test_state_token_with_spaces_is_rejected_before_http() -> None:
