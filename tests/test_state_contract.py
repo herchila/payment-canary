@@ -8,6 +8,7 @@ import respx
 
 from payment_canary.catalog import RunCatalog
 from payment_canary.checks.base import CheckFailure
+from payment_canary.checks.mp_replay import MercadoPagoReplayCheck
 from payment_canary.checks.stripe_out_of_order import StripeOutOfOrderCheck
 from payment_canary.checks.stripe_replay import StripeReplayCheck
 from payment_canary.config import ConfigError, Settings
@@ -54,8 +55,8 @@ def test_replay_passes_when_a_duplicate_delivery_keeps_count_at_one() -> None:
                 200,
                 json={
                     "status": "succeeded",
-                    "count": 1,
-                    "event_ids": ["evt_state"],
+                    "deliveries": 2,
+                    "applied": 1,
                     "updated_at": "2026-12-03T18:00:00Z",
                 },
             )
@@ -68,7 +69,7 @@ def test_replay_passes_when_a_duplicate_delivery_keeps_count_at_one() -> None:
         ).run()
 
     assert result.ok is True
-    assert "count is 1" in result.detail
+    assert "applied is 1" in result.detail
     assert state.call_count == 1
     assert state.calls[0].request.headers["Authorization"] == f"Bearer {TOKEN}"
     assert TOKEN not in result.detail
@@ -77,9 +78,7 @@ def test_replay_passes_when_a_duplicate_delivery_keeps_count_at_one() -> None:
 def test_replay_fails_when_count_is_two() -> None:
     with respx.mock:
         respx.post(WEBHOOK_URL).mock(return_value=httpx.Response(204))
-        respx.get(STATE_URL).mock(
-            return_value=httpx.Response(200, json={"status": "succeeded", "count": 2})
-        )
+        respx.get(STATE_URL).mock(return_value=httpx.Response(200, json=_body(applied=2)))
         result = StripeReplayCheck(
             _settings(),
             catalog=_catalog(),
@@ -89,16 +88,14 @@ def test_replay_fails_when_count_is_two() -> None:
         state_calls = [call for call in respx.calls if call.request.url.host == "state.test"]
 
     assert result.ok is False
-    assert "2 times" in result.detail
+    assert "applied is 2" in result.detail
     assert "Authorization" not in state_calls[0].request.headers
 
 
 def test_out_of_order_accepts_the_expected_final_status() -> None:
     with respx.mock:
         respx.post(WEBHOOK_URL).mock(return_value=httpx.Response(200))
-        state = respx.get(STATE_URL).mock(
-            return_value=httpx.Response(200, json={"status": "succeeded", "count": 1})
-        )
+        state = respx.get(STATE_URL).mock(return_value=httpx.Response(200, json=_body()))
         result = StripeOutOfOrderCheck(
             _settings(STATE_TOKEN=TOKEN),
             clock=FakeClock(),
@@ -118,7 +115,7 @@ def test_out_of_order_fails_when_the_final_status_is_wrong() -> None:
         respx.get(STATE_URL).mock(
             return_value=httpx.Response(
                 200,
-                json={"status": "requires_payment_method", "count": 1},
+                json=_body("requires_payment_method"),
             )
         )
         result = StripeOutOfOrderCheck(
@@ -155,6 +152,65 @@ def test_state_url_non_2xx_and_bad_json_fail_clearly() -> None:
                     token=TOKEN,
                 )
     assert TOKEN not in "STATE_URL returned HTTP 503."
+
+
+def _body(status: str = "succeeded", *, deliveries: int = 2, applied: int = 1) -> dict[str, object]:
+    return {
+        "status": status,
+        "deliveries": deliveries,
+        "applied": applied,
+        "updated_at": "2026-12-03T18:00:00Z",
+    }
+
+
+@pytest.mark.parametrize("provider", ["stripe", "mercadopago"])
+@pytest.mark.parametrize(
+    ("payload", "expect", "snippet"),
+    [
+        (_body(), "ok", "applied is 1"),
+        (_body(applied=2), "fail", "applied is 2"),
+        (_body(deliveries=1), "unverified", "never reached"),
+        ({"status": "succeeded", "applied": 1, "updated_at": "t"}, "unverified", "deliveries"),
+        (
+            {"status": "succeeded", "deliveries": "2", "applied": 1, "updated_at": "t"},
+            "unverified",
+            "non-integer",
+        ),
+        (
+            {"status": "succeeded", "deliveries": True, "applied": 1, "updated_at": "t"},
+            "unverified",
+            "non-integer",
+        ),
+    ],
+)
+def test_replay_verdict_for_each_provider(
+    provider: str, payload: dict, expect: str, snippet: str
+) -> None:
+    env = {
+        "MP_ACCESS_TOKEN": "TEST-1234567890abcdef",
+        "MP_WEBHOOK_URL": WEBHOOK_URL,
+        "MP_WEBHOOK_SECRET": "mp-webhook-secret-value",
+        "MP_PAYMENT_ID": "4242",
+        "MP_EXTERNAL_REFERENCE": "payment-canary-verdict",
+    }
+    with respx.mock:
+        respx.post(WEBHOOK_URL).mock(return_value=httpx.Response(204))
+        respx.get(STATE_URL).mock(return_value=httpx.Response(200, json=payload))
+        if provider == "stripe":
+            result = StripeReplayCheck(
+                _settings(),
+                catalog=_catalog(),
+                clock=FakeClock(),
+                now=lambda: 1_700_000_000,
+            ).run()
+        else:
+            result = MercadoPagoReplayCheck(
+                _settings(**env),
+                clock=FakeClock(),
+                now=lambda: 1_700_000_000,
+            ).run()
+    assert result.status == expect
+    assert snippet in result.detail
 
 
 def test_state_token_with_spaces_is_rejected_before_http() -> None:

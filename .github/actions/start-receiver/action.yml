@@ -12,6 +12,12 @@ inputs:
     description: STATE_TOKEN. Empty means GET /state requires no Authorization header.
     required: false
     default: ""
+  dedup:
+    description: >
+      RECEIVER_DEDUP for this lab process. 1 (default) applies a repeated
+      event id once. 0 applies every delivery, so a replay reports applied 2.
+    required: false
+    default: "1"
 
 runs:
   using: composite
@@ -28,6 +34,7 @@ runs:
       env:
         STRIPE_WEBHOOK_SECRET: ${{ inputs.stripe-webhook-secret }}
         STATE_TOKEN: ${{ inputs.state-token }}
+        RECEIVER_DEDUP: ${{ inputs.dedup }}
         RECEIVER_LOG: ${{ runner.temp }}/receiver.log
         RECEIVER_PID: ${{ runner.temp }}/receiver.pid
       run: |

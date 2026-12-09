@@ -3,8 +3,9 @@
 The body, `x-request-id`, and `x-signature` are identical on both calls. The
 manifest is `id:<data.id>;request-id:<x-request-id>;ts:<ts>;`. `data.id` is the
 Mercado Pago payment id. `STATE_URL` is queried with `provider=mercadopago` and
-`ref` set to the payment's `external_reference`. Without `STATE_URL` the
-delivery is reported as unverified.
+`ref` set to the payment's `external_reference`. The check is ok only when
+`deliveries >= 2` and `applied == 1`. Without `STATE_URL` the delivery is
+reported as unverified.
 """
 
 import time
@@ -25,7 +26,7 @@ from payment_canary.mp_signature import (
     post_signed_notification,
     require_mp_webhook_secret,
 )
-from payment_canary.state import fetch_payment_state
+from payment_canary.state import fetch_payment_state, require_idempotent_replay
 from payment_canary.webhooks import require_http_url
 
 CHECK_NAME = "mp.replay"
@@ -104,14 +105,11 @@ class MercadoPagoReplayCheck:
                 ref=external_reference,
                 token=self._settings.webhook.state_token,
             )
-        if state.count != 1:
-            raise CheckFailure(
-                f"STATE_URL recorded external_reference {external_reference} "
-                f"{state.count} times; expected exactly 1."
-            )
+        require_idempotent_replay(state)
         return (
             f"Delivered the notification twice for external_reference {external_reference}. "
-            f"STATE_URL status is {state.status} and count is 1."
+            f"STATE_URL status is {state.status}, deliveries is {state.deliveries}, "
+            "and applied is 1."
         )
 
     def _payment(self) -> tuple[str, str]:

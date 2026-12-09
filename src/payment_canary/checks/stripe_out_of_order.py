@@ -12,7 +12,7 @@ from collections.abc import Callable
 import httpx
 
 from payment_canary.catalog import RunCatalog
-from payment_canary.checks.base import CheckFailure
+from payment_canary.checks.base import CheckFailure, CheckUnverified
 from payment_canary.checks.stripe_roundtrip import StripeRoundtripCheck
 from payment_canary.clock import Clock, SystemClock
 from payment_canary.config import Settings
@@ -48,9 +48,15 @@ class StripeOutOfOrderCheck:
 
     def run(self) -> CheckResult:
         started = self._clock.monotonic()
+        unverified = False
         try:
             detail, skipped = self._execute()
             ok = not skipped
+        except CheckUnverified as exc:
+            detail = str(exc)
+            ok = False
+            skipped = False
+            unverified = True
         except CheckFailure as exc:
             detail = str(exc)
             ok = False
@@ -61,6 +67,7 @@ class StripeOutOfOrderCheck:
             detail=detail,
             duration_seconds=max(0.0, self._clock.monotonic() - started),
             skipped=skipped,
+            unverified=unverified,
         )
 
     def _execute(self) -> tuple[str, bool]:

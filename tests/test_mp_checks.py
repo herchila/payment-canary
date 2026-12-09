@@ -68,9 +68,7 @@ def test_replay_posts_the_signed_notification_twice_and_requires_count_one() -> 
     with respx.mock:
         _install_roundtrip(payment_id=4242)
         webhook = respx.post(WEBHOOK).mock(return_value=httpx.Response(204))
-        state = respx.get(STATE).mock(
-            return_value=httpx.Response(200, json={"status": "approved", "count": 1})
-        )
+        state = respx.get(STATE).mock(return_value=httpx.Response(200, json=_state("approved")))
         result = runner.invoke(app, ["mp", "replay"], env=_env(STATE_URL=STATE))
 
     assert result.exit_code == 0, result.output
@@ -122,13 +120,11 @@ def test_replay_fails_when_count_is_not_one() -> None:
     with respx.mock:
         _install_roundtrip()
         respx.post(WEBHOOK).mock(return_value=httpx.Response(204))
-        respx.get(STATE).mock(
-            return_value=httpx.Response(200, json={"status": "approved", "count": 2})
-        )
+        respx.get(STATE).mock(return_value=httpx.Response(200, json=_state("approved", applied=2)))
         result = runner.invoke(app, ["mp", "replay"], env=_env(STATE_URL=STATE))
 
     assert result.exit_code == 1
-    assert "2 times" in result.stdout
+    assert "applied is 2" in result.stdout
 
 
 def test_replay_of_a_known_payment_does_not_create_one() -> None:
@@ -180,7 +176,7 @@ def test_reconcile_fails_on_a_status_mismatch_and_a_missing_reference() -> None:
         def state(request: httpx.Request) -> httpx.Response:
             ref = request.url.params["ref"]
             status = "approved" if ref == "ref-ok" else "rejected"
-            return httpx.Response(200, json={"status": status, "count": 1})
+            return httpx.Response(200, json=_state(status, deliveries=1))
 
         respx.get(STATE).mock(side_effect=state)
         result = runner.invoke(app, ["mp", "reconcile"], env=_env(STATE_URL=STATE))
@@ -204,12 +200,12 @@ def test_reconcile_fails_when_count_is_zero() -> None:
             )
         )
         respx.get(STATE).mock(
-            return_value=httpx.Response(200, json={"status": "approved", "count": 0})
+            return_value=httpx.Response(200, json=_state("approved", deliveries=0, applied=0))
         )
         result = runner.invoke(app, ["mp", "reconcile"], env=_env(STATE_URL=STATE))
 
     assert result.exit_code == 1
-    assert "count 0" in result.stdout
+    assert "applied 0" in result.stdout
 
 
 def test_reconcile_passes_when_every_reference_matches() -> None:
@@ -220,9 +216,7 @@ def test_reconcile_passes_when_every_reference_matches() -> None:
                 json={"paging": {"total": 1}, "results": [_payment("ref-ok", status="approved")]},
             )
         )
-        respx.get(STATE).mock(
-            return_value=httpx.Response(200, json={"status": "approved", "count": 1})
-        )
+        respx.get(STATE).mock(return_value=httpx.Response(200, json=_state("approved")))
         result = runner.invoke(app, ["mp", "reconcile"], env=_env(STATE_URL=STATE))
 
     assert result.exit_code == 0, result.output
@@ -279,6 +273,15 @@ def _install_roundtrip(*, payment_id: int = 77, live_mode: bool = False) -> None
         )
 
     respx.post(f"{API}/v1/payments").mock(side_effect=payment)
+
+
+def _state(status: str, *, deliveries: int = 2, applied: int = 1) -> dict[str, object]:
+    return {
+        "status": status,
+        "deliveries": deliveries,
+        "applied": applied,
+        "updated_at": "2026-12-03T18:00:00Z",
+    }
 
 
 def _payment(reference: str, *, status: str = "approved", payment_id: int = 5) -> dict:

@@ -1,4 +1,4 @@
-"""self-test talks to the reference receiver and does not call Stripe."""
+"""Verify the lab receiver, not a real app. self-test does not call Stripe."""
 
 import os
 import socket
@@ -9,9 +9,12 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+import pytest
 from typer.testing import CliRunner
 
 from payment_canary.cli import app
+
+pytestmark = pytest.mark.lab
 
 ROOT = Path(__file__).resolve().parents[1]
 SECRET = "whsec_unit_test_secret_value"
@@ -41,7 +44,9 @@ def _wait_until_ready(port: int, process: subprocess.Popen[bytes]) -> None:
     raise AssertionError("receiver did not accept connections")
 
 
-def test_self_test_passes_against_the_reference_receiver(monkeypatch) -> None:
+def test_self_test_verifies_the_lab_receiver(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verify the lab receiver, not a real app."""
+
     def refuse_stripe(*_args: object, **_kwargs: object) -> None:
         raise AssertionError("self-test called Stripe")
 

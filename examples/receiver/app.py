@@ -1,4 +1,4 @@
-"""In-memory Stripe receiver and STATE_URL.
+"""In-memory Stripe receiver and STATE_URL (contract v2).
 
 Reference implementation for the contract. Not for production: the store is
 the process memory, there is no authentication beyond an optional bearer
@@ -13,11 +13,16 @@ still goes to WEBHOOK_URL. Replay and out-of-order POST here, then GET /state.
 Environment:
 - STRIPE_WEBHOOK_SECRET: verifies Stripe-Signature. Required for POSTs.
 - STATE_TOKEN: if set, GET /state requires Authorization: Bearer <token>.
+- RECEIVER_DEDUP: 1 (default) ignores a repeated event id. 0 applies every
+  delivery, which is how a buggy app fails the replay check (applied becomes 2).
 
-count is the number of distinct event ids stored for that payment. Posting the
-same id again does not increase it. A newer event (higher created time, with
-payment_intent.succeeded ahead of payment_intent.created at the same time)
-replaces the stored status. An older event that arrives late does not.
+`deliveries` counts every accepted POST for that ref, including duplicates.
+`applied` increments when dedup lets the event through and the stored state
+changes. With dedup off, every delivery increments `applied`.
+
+Status follows event order, not arrival order. The key is `(created, type rank)`.
+`payment_intent.succeeded` ranks above `payment_intent.created` when `created`
+is equal. An older event that arrives after a newer one does not change `status`.
 """
 
 import json
@@ -39,14 +44,16 @@ _TYPE_RANK = {
 class PaymentRecord:
     status: str
     order: tuple[int, int]
-    event_ids: list[str] = field(default_factory=list)
+    deliveries: int = 0
+    applied: int = 0
     updated_at: datetime = field(default_factory=lambda: datetime.now(UTC))
 
 
 class MemoryStore:
     """Process-local store. A restart forgets every payment."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, dedup: bool = True) -> None:
+        self._dedup = dedup
         self._lock = threading.Lock()
         self._seen: set[str] = set()
         self._payments: dict[tuple[str, str], PaymentRecord] = {}
@@ -63,29 +70,32 @@ class MemoryStore:
     ) -> PaymentRecord:
         order = (created, _TYPE_RANK.get(event_type, 0))
         with self._lock:
-            if event_id in self._seen:
-                current = self._payments.get((provider, ref))
-                if current is None:
-                    raise KeyError(ref)
-                return current
-            self._seen.add(event_id)
+            now = datetime.now(UTC)
             key = (provider, ref)
             current = self._payments.get(key)
-            now = datetime.now(UTC)
+            fresh = current is None
             if current is None:
-                current = PaymentRecord(
-                    status=status,
-                    order=order,
-                    event_ids=[event_id],
-                    updated_at=now,
-                )
+                current = PaymentRecord(status=status, order=order, updated_at=now)
                 self._payments[key] = current
+            current.deliveries += 1
+            if self._dedup and event_id in self._seen:
                 return current
-            current.event_ids.append(event_id)
-            current.updated_at = now
-            if order >= current.order:
+            self._seen.add(event_id)
+            if not self._dedup:
+                if fresh or order >= current.order:
+                    current.status = status
+                    current.order = order
+                current.applied += 1
+                current.updated_at = now
+                return current
+            changes = fresh or (
+                order >= current.order and (current.status != status or current.order != order)
+            )
+            if changes:
                 current.status = status
                 current.order = order
+                current.applied += 1
+                current.updated_at = now
             return current
 
     def get(self, provider: str, ref: str) -> PaymentRecord | None:
@@ -93,9 +103,9 @@ class MemoryStore:
             return self._payments.get((provider, ref))
 
 
-def create_app(*, webhook_secret: str, state_token: str = "") -> FastAPI:
+def create_app(*, webhook_secret: str, state_token: str = "", dedup: bool = True) -> FastAPI:
     """Build the app. Tests pass the secret in; uvicorn uses create_app_from_env."""
-    store = MemoryStore()
+    store = MemoryStore(dedup=dedup)
     app = FastAPI(title="payment-canary reference receiver")
 
     @app.get("/health")
@@ -160,18 +170,23 @@ def create_app(*, webhook_secret: str, state_token: str = "") -> FastAPI:
             raise HTTPException(status_code=404, detail="No state for this ref.")
         return {
             "status": record.status,
-            "count": len(record.event_ids),
-            "event_ids": list(record.event_ids),
+            "deliveries": record.deliveries,
+            "applied": record.applied,
             "updated_at": record.updated_at.isoformat().replace("+00:00", "Z"),
         }
 
     return app
 
 
+def _dedup_from_env() -> bool:
+    return os.environ.get("RECEIVER_DEDUP", "1").strip() != "0"
+
+
 def create_app_from_env() -> FastAPI:
     return create_app(
         webhook_secret=os.environ.get("STRIPE_WEBHOOK_SECRET", "").strip(),
         state_token=os.environ.get("STATE_TOKEN", "").strip(),
+        dedup=_dedup_from_env(),
     )
 
 

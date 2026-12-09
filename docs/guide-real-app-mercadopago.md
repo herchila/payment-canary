@@ -38,8 +38,8 @@ Authorization: Bearer <STATE_TOKEN>
 ```json
 {
   "status": "approved",
-  "count": 1,
-  "event_ids": ["1234567890"],
+  "deliveries": 2,
+  "applied": 1,
   "updated_at": "2026-12-03T18:00:00Z"
 }
 ```
@@ -47,9 +47,9 @@ Authorization: Bearer <STATE_TOKEN>
 | Field | Rule |
 | --- | --- |
 | `status` | Latest status you stored for that ref. For a canary payment that is `approved`. Replay does not compare it. Reconcile requires it to equal the payment's Mercado Pago status. |
-| `count` | Number of distinct notification ids stored for that ref. Delivering the same id again must leave `count` at 1. Replay is ok only when `count` is 1. |
-| `event_ids` | Those ids. The canary does not read this field. Return it anyway so a person can see what was counted. |
-| `updated_at` | ISO-8601 time of the last change. The canary does not read it. |
+| `deliveries` | Webhook deliveries for that ref, including duplicates. Replay is `unverified` when this is below 2. |
+| `applied` | Times the handler applied a state change. Replay is ok only when this is 1 after at least 2 deliveries. 2 or more fails. |
+| `updated_at` | ISO-8601 time of the last change. The canary requires a non-empty string and does not compare it. |
 
 Record the notification id in the same transaction as the status update. Do not trust the notification body for the status: read the payment from the API. If that payment has `live_mode` true, do not store it while this endpoint is enabled.
 
@@ -79,7 +79,7 @@ Export the variables in [configuration.md](configuration.md). Still test keys on
 The job log is the report. One line per check, then a summary:
 
 ```text
-mp.replay: ok — STATE_URL count is 1.
+mp.replay: ok — STATE_URL applied is 1.
 Summary: N ok, 0 fail
 ```
 
@@ -90,7 +90,7 @@ Stripe checks are in the same report. `N` is how many checks finished `ok`.
 | `ok` | That assertion held. |
 | `fail` | Read the `error:` line under it. The job exits non-zero. |
 | `skipped` | An optional input was missing, so the check did not call the provider. Reconcile is skipped when `STATE_URL` is empty. |
-| `unverified` | Both webhook calls returned 2xx and `STATE_URL` was empty. Idempotency was not checked. This is not `ok`. |
+| `unverified` | Idempotency was not checked: `STATE_URL` was empty, fewer than 2 deliveries were recorded, or a state field was missing or not an integer. This is not `ok`. |
 
 `skipped` and `unverified` do not by themselves fail the job. The step summary repeats the rows as a markdown table when GitHub sets `GITHUB_STEP_SUMMARY`.
 

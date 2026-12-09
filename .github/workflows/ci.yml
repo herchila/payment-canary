@@ -109,3 +109,42 @@ jobs:
         with:
           reveal: "true"
           stripe-webhook-secret: whsec_smoke_test_secret_not_real
+
+  check-smoke-dedup-off:
+    name: check-smoke-dedup-off
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Start the lab receiver with dedup off
+        id: start-receiver
+        uses: ./.github/actions/start-receiver
+        with:
+          stripe-webhook-secret: whsec_smoke_test_secret_not_real
+          state-token: smoke-state-token
+          dedup: "0"
+
+      - name: Self-test expects the replay check to fail
+        id: payment-canary
+        continue-on-error: true
+        uses: ./
+        with:
+          command: self-test
+          stripe-api-key: not-used
+          stripe-webhook-secret: whsec_smoke_test_secret_not_real
+          webhook-url: https://public.example/stripe
+          replay-webhook-url: http://127.0.0.1:8765/stripe/webhook
+          state-url: http://127.0.0.1:8765/state
+          state-token: smoke-state-token
+
+      - name: Assert the lab replay check failed
+        if: always()
+        run: |
+          set -euo pipefail
+          report="${{ runner.temp }}/payment-canary-report.txt"
+          test -f "$report"
+          cat "$report"
+          test "${{ steps.payment-canary.outcome }}" = "failure"
+          grep -F "stripe.replay: fail —" "$report"
+          grep -F "applied is 2" "$report"
+          grep -F "stripe.out_of_order: ok —" "$report"

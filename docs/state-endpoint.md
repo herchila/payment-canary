@@ -17,34 +17,40 @@ The canary asks the receiver one question after it delivers webhooks: what did y
 
 ## Response
 
-HTTP 2xx and a JSON object. The canary requires these two fields and ignores anything else:
+HTTP 2xx and a JSON object. Contract v2:
 
 ```json
 {
   "status": "succeeded",
-  "count": 1,
-  "event_ids": ["evt_123"],
+  "deliveries": 2,
+  "applied": 1,
   "updated_at": "2026-12-03T18:00:00Z"
 }
 ```
 
-| Field | Required by the canary | Meaning |
+| Field | Required | Meaning |
 | --- | --- | --- |
 | `status` | yes | Non-empty string. Latest state stored for `ref`. |
-| `count` | yes | Integer. Distinct event ids stored for `ref`. The same id posted again does not increase it. A boolean is not an integer. |
-| `event_ids` | no | Distinct webhook event ids already processed for this payment. The reference server below returns them. The canary does not read them. |
-| `updated_at` | no | ISO-8601 time of the last stored change. The canary does not read it. |
+| `deliveries` | yes | Integer. Webhook deliveries received for `ref`, including duplicates. A boolean is not an integer. |
+| `applied` | yes | Integer. Times the handler applied a state change for `ref`. A duplicate that dedup drops does not increment it. |
+| `updated_at` | yes | Non-empty ISO-8601 string. The canary does not compare it. |
 
-A non-2xx response fails the check with `STATE_URL returned HTTP <code>.` The body is not logged. A body that is not a JSON object, a missing `status`, or a `count` that is not an integer fails with a short message and no response body.
+A non-2xx response fails the check with `STATE_URL returned HTTP <code>.` The body is not logged. A body that is not JSON, or not a JSON object, fails the same way. A missing field, a boolean, or a non-integer `deliveries` or `applied` is `unverified` with a short message. It does not raise.
 
-## How each check uses it
+## Replay verdicts
 
-| Check | If `STATE_URL` is unset | If it is set |
-| --- | --- | --- |
-| `stripe.replay` | Both webhook POSTs must be 2xx. The result is `unverified`. | `count` must be exactly 1. `status` is reported and not compared. |
-| `stripe.out_of_order` | Skipped. No events are sent. | `status` must equal `PAYMENT_CANARY_EXPECTED_STATUS` (default `succeeded`). `count` is not compared. |
-| `mp.replay` | Same as Stripe replay: `unverified` after two 2xx deliveries. | `count` must be exactly 1. `ref` is `external_reference`. |
-| `mp.reconcile` | Skipped. Mercado Pago is not searched. | For each payment in the last 24 hours, `count` 0 is missing and fails. `status` must equal that payment's Mercado Pago status (`approved` for a canary payment). |
+`stripe.replay` and `mp.replay` use the same rules. Both webhook POSTs must be 2xx before the GET.
+
+| Verdict | When |
+| --- | --- |
+| `ok` | `deliveries >= 2` and `applied == 1` |
+| `fail` | `applied >= 2`, or `deliveries >= 2` and `applied` is not 1 |
+| `unverified` | `deliveries < 2` (the replay never reached the app), or a required field is missing or not an integer |
+| `unverified` (no GET) | `STATE_URL` is unset. The two POSTs were still 2xx. |
+
+`stripe.out_of_order` is skipped when `STATE_URL` is unset and sends nothing. When it is set, the check reads this v2 object and is ok only when `status` equals `PAYMENT_CANARY_EXPECTED_STATUS` (default `succeeded`). It does not compare `deliveries` or `applied`.
+
+`mp.reconcile` is skipped when `STATE_URL` is unset. Otherwise each payment from the last 24 hours must have `applied >= 1` and `status` equal to that payment's Mercado Pago status (`approved` for a canary payment). `applied` 0 fails as missing.
 
 ## Local reference receiver
 
@@ -54,7 +60,7 @@ The demo workflow in this repository starts that process on `127.0.0.1:8765` and
 
 `POST /stripe/webhook` checks `Stripe-Signature` with `STRIPE_WEBHOOK_SECRET`. `GET /state` is the canary's `STATE_URL`. `GET /health` is only for startup.
 
-Status follows event order, not arrival order. The key is `(created, type rank)`. `payment_intent.succeeded` ranks above `payment_intent.created` when `created` is equal. An older event that arrives after a newer one does not change `status`. `count` is `len(event_ids)`.
+Status follows event order, not arrival order. The key is `(created, type rank)`. `payment_intent.succeeded` ranks above `payment_intent.created` when `created` is equal. An older event that arrives after a newer one does not change `status` and does not increment `applied`. `deliveries` increments on every accepted POST. Set `RECEIVER_DEDUP=0` to apply every delivery. That is a lab switch for a buggy app, not a production mode. The default is `1`.
 
 ```bash
 uv run uvicorn --app-dir examples receiver.app:app --host 127.0.0.1 --port 8765
@@ -88,9 +94,6 @@ def record_webhook(
     session: Session, *, provider: str, ref: str, event_id: str, status: str
 ) -> None:
     """Call this from the webhook handler, inside the same transaction."""
-    already = session.scalar(select(ProcessedEvent).where(ProcessedEvent.event_id == event_id))
-    if already is None:
-        session.add(ProcessedEvent(event_id=event_id, provider=provider, ref=ref))
     payment = session.scalar(
         select(PaymentRecord).where(
             PaymentRecord.provider == provider,
@@ -99,8 +102,20 @@ def record_webhook(
     )
     now = datetime.now(timezone.utc)
     if payment is None:
-        session.add(PaymentRecord(provider=provider, ref=ref, status=status, updated_at=now))
-    else:
+        payment = PaymentRecord(
+            provider=provider,
+            ref=ref,
+            status=status,
+            deliveries=0,
+            applied=0,
+            updated_at=now,
+        )
+        session.add(payment)
+    payment.deliveries += 1
+    already = session.scalar(select(ProcessedEvent).where(ProcessedEvent.event_id == event_id))
+    if already is None:
+        session.add(ProcessedEvent(event_id=event_id, provider=provider, ref=ref))
+        payment.applied += 1
         payment.status = status
         payment.updated_at = now
     session.commit()
@@ -121,20 +136,18 @@ def payment_state(
     )
     if payment is None:
         raise HTTPException(status_code=404)
-    event_ids = session.scalars(
-        select(ProcessedEvent.event_id).where(
-            ProcessedEvent.provider == provider,
-            ProcessedEvent.ref == ref,
-        )
-    ).all()
     return {
         "status": payment.status,
-        "count": len(event_ids),
-        "event_ids": list(event_ids),
+        "deliveries": payment.deliveries,
+        "applied": payment.applied,
         "updated_at": payment.updated_at.isoformat().replace("+00:00", "Z"),
     }
 ```
 
-`count` is 1 when the payment has been recorded, including after the same event id is delivered twice. It becomes greater than 1 only if the receiver stores a second processing of the same payment instead of ignoring the duplicate. That is the failure `stripe.replay` and `mp.replay` look for.
+`applied` stays 1 when the same event id is delivered twice. It becomes 2 or more only if the handler applies the event again. That is the failure `stripe.replay` and `mp.replay` look for. `deliveries` is 2 after a replay even when `applied` is 1.
+
+## Migrating from v1
+
+v1 returned `count` (distinct event ids) and `event_ids`. Both fields are removed. A handler that dedups by event id and reports only `count` cannot show a double apply: the duplicate never increases `count`, so a replay looked successful even when the app applied it twice. v2 counts every delivery in `deliveries` and counts handler applications in `applied`. Replay is ok only when `deliveries >= 2` and `applied == 1`. A v1 body is `unverified`, not `ok`.
 
 Stripe `ref` is the PaymentIntent id on the event. Mercado Pago `ref` is `external_reference` on the payment, which the notification does not carry; the receiver loads the payment and stores that reference.

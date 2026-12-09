@@ -38,8 +38,8 @@ inputs:
   state-url:
     description: >
       Your app's state endpoint (STATE_URL). GET with provider and ref.
-      Replay is ok only when the JSON count is 1. Out-of-order is skipped
-      when this is empty. See the STATE_URL contract in the README.
+      Replay is ok only when deliveries is at least 2 and applied is 1.
+      Out-of-order is skipped when this is empty. See the README contract.
     required: false
     default: ""
   state-token:

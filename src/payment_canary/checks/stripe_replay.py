@@ -2,8 +2,8 @@
 
 The event comes from the round trip in this run, unless `PAYMENT_CANARY_EVENT_ID`
 is set, in which case that event is retrieved. Both POSTs send the same body and
-the same `Stripe-Signature`. When `STATE_URL` is set, the payment must be recorded
-exactly once.
+the same `Stripe-Signature`. When `STATE_URL` is set, the check is ok only when
+`deliveries >= 2` and `applied == 1`.
 """
 
 import time
@@ -24,7 +24,7 @@ from payment_canary.events import (
 )
 from payment_canary.keys import KeyPurpose, StripeKeyError, validate_stripe_api_key
 from payment_canary.models import CheckResult
-from payment_canary.state import fetch_payment_state
+from payment_canary.state import fetch_payment_state, require_idempotent_replay
 from payment_canary.stripe_api import open_stripe_client, public_stripe_error
 from payment_canary.webhooks import post_signed_webhook, require_http_url, require_webhook_secret
 
@@ -103,13 +103,11 @@ class StripeReplayCheck:
                 ref=ref,
                 token=webhook.state_token,
             )
-        if state.count != 1:
-            raise CheckFailure(
-                f"STATE_URL recorded ref {ref} {state.count} times; expected exactly 1."
-            )
+        require_idempotent_replay(state)
         return (
             f"Delivered event twice to the webhook for {ref}. "
-            f"STATE_URL status is {state.status} and count is 1."
+            f"STATE_URL status is {state.status}, deliveries is {state.deliveries}, "
+            "and applied is 1."
         )
 
     def _payload(self) -> str:

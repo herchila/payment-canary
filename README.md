@@ -48,17 +48,20 @@ Calling the action from another repo needs the floating tag `v0`. See [docs/rele
 Optional `Authorization: Bearer <STATE_TOKEN>` when `STATE_TOKEN` is set. The token is not logged. Redirects are not followed.
 
 ```json
-{"status": "succeeded", "count": 1, "event_ids": ["evt_123"], "updated_at": "2026-12-03T18:00:00Z"}
+{"status": "succeeded", "deliveries": 2, "applied": 1, "updated_at": "2026-12-03T18:00:00Z"}
 ```
 
-| Check | Result is ok when |
+| Replay verdict (`stripe.replay`, `mp.replay`) | When |
 | --- | --- |
-| Replay (`stripe.replay`, `mp.replay`) | `count == 1`. The same event id delivered twice must not increment `count`. |
-| `stripe.out_of_order` | `status == PAYMENT_CANARY_EXPECTED_STATUS` (default `succeeded`). |
+| `ok` | `deliveries >= 2` and `applied == 1` |
+| `fail` | `applied >= 2`, or `deliveries >= 2` and `applied` is not 1 |
+| `unverified` | `deliveries < 2` (the replay never reached the app), or a required field is missing or not an integer |
+
+`stripe.out_of_order` is ok when `status == PAYMENT_CANARY_EXPECTED_STATUS` (default `succeeded`). It reads this v2 object and does not compare `deliveries` or `applied`.
 
 Stripe `ref` is the PaymentIntent id (`pi_...`). Mercado Pago `ref` is the payment `external_reference` (`payment-canary-<hex>`), not the Mercado Pago payment id. Without `STATE_URL`, replay is `unverified` and out-of-order is `skipped`.
 
-Field rules, Mercado Pago reconcile, and a database sketch: [docs/state-endpoint.md](docs/state-endpoint.md).
+Contract v2 removed `count` and `event_ids`. Field rules and a short migration note: [docs/state-endpoint.md](docs/state-endpoint.md).
 
 ## Statuses
 
@@ -67,7 +70,7 @@ Field rules, Mercado Pago reconcile, and a database sketch: [docs/state-endpoint
 | `ok` | The check finished and the assertion held. |
 | `fail` | The assertion did not hold, or that check's configuration was rejected. The process exits non-zero. |
 | `skipped` | A required optional input was absent, so the check did not call the provider. |
-| `unverified` | Both webhook responses were 2xx, and `STATE_URL` was unset, so idempotency was not checked. This is not `ok`. |
+| `unverified` | Idempotency was not checked: `STATE_URL` was unset, fewer than 2 deliveries were recorded, or a state field was missing or not an integer. This is not `ok`. |
 
 `skipped` and `unverified` are reported and do not by themselves change the exit code.
 
