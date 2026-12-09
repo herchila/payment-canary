@@ -4,9 +4,11 @@ import os
 import sys
 import time
 
+import httpx
 import typer
 
 from payment_canary.catalog import RunCatalog
+from payment_canary.checks.base import CheckFailure
 from payment_canary.checks.mp_reconcile import MercadoPagoReconcileCheck
 from payment_canary.checks.mp_replay import MercadoPagoReplayCheck
 from payment_canary.checks.mp_roundtrip import MercadoPagoRoundtripCheck
@@ -20,6 +22,7 @@ from payment_canary.events import build_payment_intent_event
 from payment_canary.models import CheckResult
 from payment_canary.reporting import emit_report, render_log
 from payment_canary.runner import run_checks
+from payment_canary.webhooks import post_signed_webhook, require_http_url, require_webhook_secret
 
 _SELF_TEST_REPLAY_PAYMENT = "pi_canary_selftest_replay"
 _SELF_TEST_ORDER_PAYMENT = "pi_canary_selftest_order"
@@ -141,21 +144,33 @@ def run() -> None:
     raise typer.Exit(code=code)
 
 
+def _deliver_self_test_event(settings: Settings, payload: str, timestamp: int) -> None:
+    """Deliver the replay event once, so the check replays an event already applied."""
+    webhook = settings.webhook
+    url = require_http_url(webhook.replay_url, webhook.replay_url_name())
+    secret = require_webhook_secret(webhook.secret)
+    with httpx.Client(timeout=settings.stripe.http_timeout_seconds) as client:
+        post_signed_webhook(client, url, payload, secret, timestamp, attempt=1)
+
+
 @app.command("self-test")
 def self_test() -> None:
     """Post synthetic signed events and read STATE_URL. Does not call Stripe."""
     settings = _settings()
     created = int(time.time())
-    catalog = RunCatalog(
-        event_payload=build_payment_intent_event(
-            event_id="evt_canary_selftest_replay",
-            event_type="payment_intent.succeeded",
-            payment_intent_id=_SELF_TEST_REPLAY_PAYMENT,
-            status="succeeded",
-            created=created,
-        ),
-        payment_intent_id=_SELF_TEST_ORDER_PAYMENT,
+    payload = build_payment_intent_event(
+        event_id="evt_canary_selftest_replay",
+        event_type="payment_intent.succeeded",
+        payment_intent_id=_SELF_TEST_REPLAY_PAYMENT,
+        status="succeeded",
+        created=created,
     )
+    catalog = RunCatalog(event_payload=payload, payment_intent_id=_SELF_TEST_ORDER_PAYMENT)
+    try:
+        _deliver_self_test_event(settings, payload, created)
+    except CheckFailure as exc:
+        sys.stdout.write(f"self-test: fail — {exc}\n")
+        raise typer.Exit(code=1) from exc
     checks = [
         StripeReplayCheck(settings, catalog=catalog, now=lambda: float(created)),
         StripeOutOfOrderCheck(settings, catalog=catalog, now=lambda: float(created)),

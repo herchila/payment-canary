@@ -4,9 +4,10 @@ The body, `x-request-id`, and `x-signature` are identical on both calls. The
 manifest is `id:<data.id>;request-id:<x-request-id>;ts:<ts>;`. `data.id` is the
 Mercado Pago payment id. `STATE_URL` is queried with `provider=mercadopago` and
 `ref` set to the payment's `external_reference`. The check reads `STATE_URL`
-before the posts and again after them. It is ok only when deliveries increased
-by at least 2 and applied increased by 1. A 404 before the posts counts as 0
-and 0. Without `STATE_URL` the delivery is reported as unverified.
+before the posts and again after them. It is ok when deliveries increased by
+at least 2, applied increased by at most 1, and applied afterwards is at least
+1. Replaying an event the app already applied is ok. A 404 before the posts
+counts as 0 and 0. Without `STATE_URL` the delivery is reported as unverified.
 """
 
 import time
@@ -124,7 +125,7 @@ class MercadoPagoReplayCheck:
             f"Delivered the notification twice for external_reference {external_reference}. "
             f"STATE_URL status is {after.status}. "
             f"Replay deliveries increased by {after.deliveries - before.deliveries} "
-            "and applied increased by 1."
+            f"and applied increased by {after.applied - before.applied}."
         )
 
     def _payment(self) -> tuple[str, str]:

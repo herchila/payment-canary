@@ -48,10 +48,10 @@ Authorization: Bearer <STATE_TOKEN>
 | --- | --- |
 | `status` | Latest status you stored for that ref. For a canary payment that is `approved`. Replay does not compare it. Reconcile requires it to equal the payment's Mercado Pago status. |
 | `deliveries` | Webhook deliveries for that ref, including duplicates. |
-| `applied` | Times the handler applied a state change. +1 only when stored state changes. `created` then `succeeded` is 2, and that is correct. |
+| `applied` | Times the handler stored a new status. +1 only when `status` changes. `created` then `succeeded` is 2, and that is correct. A repeat of the same status does not increment it. |
 | `updated_at` | ISO-8601 time of the last change. The canary requires a non-empty string and does not compare it. A missing value is `unverified`. |
 
-Replay reads this endpoint before its two posts and again after them. A 404 on the before read counts as 0 and 0. The check is ok only when deliveries increased by at least 2 and applied increased by 1. Δapplied of 2 or more fails. Δapplied of 0 after two deliveries fails. Δdeliveries below 2 is `unverified`, unless Δapplied is 2 or more, which fails. Mercado Pago verdicts in this repository are unit-tested with mocks only. A real-app run has not happened.
+Replay reads this endpoint before its two posts and again after them. A 404 on the before read counts as 0 and 0. The check is ok when deliveries increased by at least 2, applied increased by at most 1, and applied afterwards is at least 1. Replaying an event the app already applied (Δapplied 0) is ok. Δapplied of 2 or more fails. Applied still 0 after two deliveries fails. A counter that decreases fails. Δdeliveries below 2 is `unverified`, unless Δapplied is 2 or more, which fails. A v1 or unreadable body, before or after, is `unverified`. An error on the before read fails the check and sends no POST. Mercado Pago verdicts in this repository are unit-tested with mocks only. A real-app run has not happened.
 
 Record the notification id in the same transaction as the status update. Do not trust the notification body for the status: read the payment from the API. If that payment has `live_mode` true, do not store it while this endpoint is enabled.
 
@@ -81,7 +81,7 @@ Export the variables in [configuration.md](configuration.md). Still test keys on
 The job log is the report. One line per check, then a summary:
 
 ```text
-mp.replay: ok — Replay deliveries increased by 2 and applied increased by 1.
+mp.replay: ok — Replay deliveries increased by 2 and applied increased by 0.
 Summary: N ok, 0 fail
 ```
 

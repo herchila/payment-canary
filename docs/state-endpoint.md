@@ -32,21 +32,23 @@ HTTP 2xx and a JSON object. Contract v2:
 | --- | --- | --- |
 | `status` | yes | Non-empty string. Latest state stored for `ref`. |
 | `deliveries` | yes | Integer. Webhook deliveries received for `ref`, including duplicates. A boolean is not an integer. |
-| `applied` | yes | Integer. Times the handler applied a state change for `ref`. It increases by 1 only when stored state changes. A duplicate that dedup drops does not increment it. `payment_intent.created` then `payment_intent.succeeded` is two changes, so `applied` is 2. |
+| `applied` | yes | Integer. Times the handler applied a new `status` for `ref`. It increases by 1 only when `status` changes. A duplicate, or a newer event with the same status, does not increment it. `payment_intent.created` then `payment_intent.succeeded` is two status changes, so `applied` is 2. |
 | `updated_at` | yes | Non-empty ISO-8601 string. The canary does not compare it. A missing `updated_at` is `unverified`. |
 
 A non-2xx response fails the check with `STATE_URL returned HTTP <code>.` The body is not logged. A body that is not JSON, or not a JSON object, fails the same way. A missing field, a boolean, or a non-integer `deliveries` or `applied` is `unverified` with a short message. It does not raise. A v1 body (`count` and `event_ids` only) is `unverified`.
 
 ## Replay verdicts
 
-`stripe.replay` and `mp.replay` use the same rules. Both read `STATE_URL` immediately before the two webhook POSTs and again after both POSTs are 2xx. The verdict uses the difference. A 404 on the before read counts as deliveries 0 and applied 0. A 404 on the after read fails the check. Earlier state changes on the same ref are not themselves a failure: `applied` 2 from `created` plus `succeeded` stays ok when the replay adds two deliveries and one apply.
+`stripe.replay` and `mp.replay` use the same rules. Both read `STATE_URL` immediately before the two webhook POSTs and again after both POSTs are 2xx. The verdict uses the difference. A 404 on the before read counts as deliveries 0 and applied 0. A 404 on the after read fails the check. A baseline read that errors (any status other than 404, or a timeout) fails the check and the two POSTs are not sent. Replaying an event the app already applied is ok: the two posts add deliveries and applied does not change. A read that returns a v1 body, before or after the posts, is `unverified`.
 
 | Verdict | When |
 | --- | --- |
-| `ok` | Δdeliveries >= 2 and Δapplied == 1 |
-| `fail` | Δapplied >= 2, or Δdeliveries >= 2 and Δapplied is not 1 (including 0) |
-| `unverified` | Δdeliveries < 2, unless Δapplied >= 2, which is `fail`. Also a required field missing or not an integer |
+| `ok` | Δdeliveries >= 2, Δapplied <= 1, and applied after the replay is at least 1 |
+| `fail` | Δapplied >= 2, a counter decreased (`after` < `before`), applied is still 0 after the two deliveries, or the baseline read errored |
+| `unverified` | Δdeliveries < 2, unless Δapplied >= 2, which is `fail`. Also a before or after body that is unreadable or v1 |
 | `unverified` (no GET) | `STATE_URL` is unset. The two POSTs were still 2xx. |
+
+This does not detect an app that re-applies an old event exactly once. That replay increases applied by 1, which is also what a first apply looks like, so the check stays ok.
 
 Mercado Pago replay verdicts in this repository are unit-tested with mocks only. A real-app run has not happened. The lab receiver speaks Stripe.
 
@@ -62,7 +64,7 @@ The demo workflow in this repository starts that process on `127.0.0.1:8765` and
 
 `POST /stripe/webhook` checks `Stripe-Signature` with `STRIPE_WEBHOOK_SECRET`. `GET /state` is the canary's `STATE_URL`. `GET /health` is only for startup.
 
-Status follows event order, not arrival order. The key is `(created, type rank)`. `payment_intent.succeeded` ranks above `payment_intent.created` when `created` is equal. An older event that arrives after a newer one does not change `status` and does not increment `applied`. `deliveries` increments on every accepted POST. Set `RECEIVER_DEDUP=0` to apply every delivery. That is a lab switch for a buggy app, not a production mode. The default is `1`.
+Status follows event order, not arrival order. The key is `(created, type rank)`. `payment_intent.succeeded` ranks above `payment_intent.created` when `created` is equal. An older event that arrives after a newer one does not change `status` and does not increment `applied`. A newer event with the same status updates order and does not increment `applied`. `deliveries` increments on every accepted POST. Set `RECEIVER_DEDUP=0` to increment `applied` on every delivery, including a repeat of the same status. That is a lab switch for a buggy app, not a production mode. The default is `1`.
 
 ```bash
 uv run uvicorn --app-dir examples receiver.app:app --host 127.0.0.1 --port 8765
@@ -152,10 +154,10 @@ def payment_state(
     }
 ```
 
-`applied` increases by 1 only when the handler applies a state change. Two different events that each change status make `applied` 2, and that is correct. A repeated event id does not increment it. Replay compares the before and after reads, not the cumulative totals.
+`applied` increases by 1 only when `status` changes. Two different events that each change status make `applied` 2, and that is correct. A repeated event id, or a newer event with the same status, does not increment it. Replay compares the before and after reads, not the cumulative totals. Replaying an event that was already applied is ok.
 
 ## Migrating from v1
 
-v1 returned `count` (distinct event ids) and `event_ids`. Both fields are removed. A handler that dedups by event id and reports only `count` cannot show a double apply: the duplicate never increases `count`, so a replay looked successful even when the app applied it twice. v2 counts every delivery in `deliveries` and counts state changes in `applied`. Replay is ok only when the two posts increase deliveries by at least 2 and applied by 1. A v1 body is `unverified`, not `ok`.
+v1 returned `count` (distinct event ids) and `event_ids`. Both fields are removed. A handler that dedups by event id and reports only `count` cannot show a double apply: the duplicate never increases `count`, so a replay looked successful even when the app applied it twice. v2 counts every delivery in `deliveries` and counts status changes in `applied`. Replay is ok when the two posts increase deliveries by at least 2, applied grows by at most 1, and applied afterwards is at least 1. A v1 body, on the before read or the after read, is `unverified`, not `ok`. The before read then sends no POST.
 
 Stripe `ref` is the PaymentIntent id on the event. Mercado Pago `ref` is `external_reference` on the payment, which the notification does not carry; the receiver loads the payment and stores that reference.

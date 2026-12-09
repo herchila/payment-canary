@@ -44,8 +44,8 @@ def _wait_until_ready(port: int, process: subprocess.Popen[bytes]) -> None:
     raise AssertionError("receiver did not accept connections")
 
 
-def test_self_test_verifies_the_lab_receiver(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Verify the lab receiver, not a real app."""
+def _self_test(monkeypatch: pytest.MonkeyPatch, *, dedup: str):
+    """Start the lab receiver and run self-test. The receiver is not a real app."""
 
     def refuse_stripe(*_args: object, **_kwargs: object) -> None:
         raise AssertionError("self-test called Stripe")
@@ -76,14 +76,14 @@ def test_self_test_verifies_the_lab_receiver(monkeypatch: pytest.MonkeyPatch) ->
             **os.environ,
             "STRIPE_WEBHOOK_SECRET": SECRET,
             "STATE_TOKEN": TOKEN,
-            "RECEIVER_DEDUP": "1",
+            "RECEIVER_DEDUP": dedup,
         },
         stdout=subprocess.DEVNULL,
         stderr=subprocess.PIPE,
     )
     try:
         _wait_until_ready(port, process)
-        result = runner.invoke(
+        return runner.invoke(
             app,
             ["self-test"],
             env={
@@ -103,10 +103,27 @@ def test_self_test_verifies_the_lab_receiver(monkeypatch: pytest.MonkeyPatch) ->
     finally:
         process.terminate()
         process.wait(timeout=10)
+
+
+def test_self_test_verifies_the_lab_receiver(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verify the lab receiver, not a real app. The event is delivered once before the replay."""
+    result = _self_test(monkeypatch, dedup="1")
     assert result.exit_code == 0, result.output
     assert "stripe.replay: ok —" in result.stdout
+    assert "applied increased by 0" in result.stdout
     assert "stripe.out_of_order: ok —" in result.stdout
     assert "Summary: 2 ok, 0 fail" in result.stdout
     assert SECRET not in result.stdout
     assert TOKEN not in result.stdout
     assert "api.stripe.com" not in result.stdout
+
+
+def test_self_test_dedup_off_fails_an_already_delivered_replay(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify the lab receiver, not a real app. Dedup off re-applies the delivered event."""
+    result = _self_test(monkeypatch, dedup="0")
+    assert result.exit_code == 1, result.output
+    assert "stripe.replay: fail —" in result.stdout
+    assert "STATE_URL applied increased by 2 during the replay." in result.stdout
+    assert "stripe.out_of_order: ok —" in result.stdout

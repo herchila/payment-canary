@@ -14,15 +14,18 @@ Environment:
 - STRIPE_WEBHOOK_SECRET: verifies Stripe-Signature. Required for POSTs.
 - STATE_TOKEN: if set, GET /state requires Authorization: Bearer <token>.
 - RECEIVER_DEDUP: 1 (default) ignores a repeated event id. 0 applies every
-  delivery, which is how a buggy app fails the replay check (applied becomes 2).
+  delivery, including a repeat of the same status. That is the lab switch for
+  a buggy app.
 
 `deliveries` counts every accepted POST for that ref, including duplicates.
-`applied` increments when dedup lets the event through and the stored state
-changes. With dedup off, every delivery increments `applied`.
+`applied` increases by 1 only when `status` changes. A newer event with the
+same status does not increment it. With dedup off, every delivery increments
+`applied`.
 
 Status follows event order, not arrival order. The key is `(created, type rank)`.
 `payment_intent.succeeded` ranks above `payment_intent.created` when `created`
-is equal. An older event that arrives after a newer one does not change `status`.
+is equal. An older event that arrives after a newer one does not change `status`
+and does not increment `applied`.
 """
 
 import hmac
@@ -74,29 +77,27 @@ class MemoryStore:
             now = datetime.now(UTC)
             key = (provider, ref)
             current = self._payments.get(key)
-            fresh = current is None
             if current is None:
-                current = PaymentRecord(status=status, order=order, updated_at=now)
+                current = PaymentRecord(status="", order=(-1, -1), updated_at=now)
                 self._payments[key] = current
             current.deliveries += 1
             if self._dedup and event_id in self._seen:
                 return current
             self._seen.add(event_id)
             if not self._dedup:
-                if fresh or order >= current.order:
+                current.applied += 1
+                if order >= current.order:
                     current.status = status
                     current.order = order
-                current.applied += 1
                 current.updated_at = now
                 return current
-            changes = fresh or (
-                order >= current.order and (current.status != status or current.order != order)
-            )
-            if changes:
+            if order >= current.order and current.status != status:
                 current.status = status
                 current.order = order
                 current.applied += 1
                 current.updated_at = now
+            elif order >= current.order:
+                current.order = order
             return current
 
     def get(self, provider: str, ref: str) -> PaymentRecord | None:

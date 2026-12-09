@@ -3,8 +3,10 @@
 The event comes from the round trip in this run, unless `PAYMENT_CANARY_EVENT_ID`
 is set, in which case that event is retrieved. Both POSTs send the same body and
 the same `Stripe-Signature`. When `STATE_URL` is set, the check reads it before
-the posts and again after them. It is ok only when deliveries increased by at
-least 2 and applied increased by 1. A 404 before the posts counts as 0 and 0.
+the posts and again after them. It is ok when deliveries increased by at least
+2, applied increased by at most 1, and applied afterwards is at least 1.
+Replaying an event the app already applied is ok. A 404 before the posts
+counts as 0 and 0.
 """
 
 import time
@@ -121,7 +123,7 @@ class StripeReplayCheck:
             f"Delivered event twice to the webhook for {ref}. "
             f"STATE_URL status is {after.status}. "
             f"Replay deliveries increased by {after.deliveries - before.deliveries} "
-            "and applied increased by 1."
+            f"and applied increased by {after.applied - before.applied}."
         )
 
     def _payload(self) -> str:

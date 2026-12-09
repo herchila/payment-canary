@@ -7,6 +7,7 @@ import time
 import pytest
 from fastapi.testclient import TestClient
 
+from payment_canary.checks.base import CheckFailure
 from payment_canary.events import build_payment_intent_event
 from payment_canary.state import PaymentState, require_idempotent_replay
 from payment_canary.webhooks import sign_webhook_payload
@@ -164,45 +165,80 @@ def test_state_requires_the_bearer_token_when_configured(monkeypatch: pytest.Mon
     assert (expected, expected) in compared
 
 
-def test_created_succeeded_then_replay_is_ok() -> None:
+def test_replay_of_an_already_delivered_event_is_ok() -> None:
     """Verify the lab receiver, not a real app.
 
-    created and succeeded already applied twice. Replaying a later event twice
-    adds two deliveries and one apply, which is ok.
+    The event is delivered once before the two replay posts. Dedup keeps
+    applied at 1, so the replay is ok.
     """
     client = _client()
-    created = build_payment_intent_event(
-        event_id="evt_created",
-        event_type="payment_intent.created",
-        payment_intent_id="pi_cycle",
-        status="requires_payment_method",
+    payload = build_payment_intent_event(
+        event_id="evt_once",
+        event_type="payment_intent.succeeded",
+        payment_intent_id="pi_once",
+        status="succeeded",
         created=100,
     )
-    succeeded = build_payment_intent_event(
-        event_id="evt_ok",
-        event_type="payment_intent.succeeded",
-        payment_intent_id="pi_cycle",
-        status="succeeded",
-        created=101,
-    )
-    assert _post(client, created).status_code == 200
-    assert _post(client, succeeded).status_code == 200
-    before = client.get("/state", params={"provider": "stripe", "ref": "pi_cycle"}).json()
-    assert before["deliveries"] == 2
-    assert before["applied"] == 2
-    replay = build_payment_intent_event(
-        event_id="evt_replay",
-        event_type="payment_intent.succeeded",
-        payment_intent_id="pi_cycle",
-        status="succeeded",
-        created=102,
-    )
-    assert _post(client, replay).status_code == 200
-    assert _post(client, replay).status_code == 200
-    after = client.get("/state", params={"provider": "stripe", "ref": "pi_cycle"}).json()
+    assert _post(client, payload).status_code == 200
+    before = client.get("/state", params={"provider": "stripe", "ref": "pi_once"}).json()
+    assert before["deliveries"] == 1
+    assert before["applied"] == 1
+    assert _post(client, payload).status_code == 200
+    assert _post(client, payload).status_code == 200
+    after = client.get("/state", params={"provider": "stripe", "ref": "pi_once"}).json()
     require_idempotent_replay(_state(before), _state(after))
-    assert after["deliveries"] == 4
-    assert after["applied"] == 3
+    assert after["deliveries"] == 3
+    assert after["applied"] == 1
+    assert after["status"] == "succeeded"
+
+
+def test_replay_of_an_already_delivered_event_fails_when_dedup_is_off(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify the lab receiver, not a real app. Dedup off re-applies the same event."""
+    monkeypatch.setenv("STRIPE_WEBHOOK_SECRET", SECRET)
+    monkeypatch.setenv("STATE_TOKEN", "")
+    monkeypatch.setenv("RECEIVER_DEDUP", "0")
+    client = TestClient(create_app_from_env())
+    payload = build_payment_intent_event(
+        event_id="evt_once",
+        event_type="payment_intent.succeeded",
+        payment_intent_id="pi_once",
+        status="succeeded",
+        created=100,
+    )
+    assert _post(client, payload).status_code == 200
+    before = client.get("/state", params={"provider": "stripe", "ref": "pi_once"}).json()
+    assert _post(client, payload).status_code == 200
+    assert _post(client, payload).status_code == 200
+    after = client.get("/state", params={"provider": "stripe", "ref": "pi_once"}).json()
+    with pytest.raises(CheckFailure, match="applied increased by 2"):
+        require_idempotent_replay(_state(before), _state(after))
+
+
+def test_same_status_does_not_increment_applied() -> None:
+    """Verify the lab receiver, not a real app. The same status is not an apply."""
+    client = _client()
+    first = build_payment_intent_event(
+        event_id="evt_a",
+        event_type="payment_intent.succeeded",
+        payment_intent_id="pi_same",
+        status="succeeded",
+        created=100,
+    )
+    later = build_payment_intent_event(
+        event_id="evt_b",
+        event_type="payment_intent.succeeded",
+        payment_intent_id="pi_same",
+        status="succeeded",
+        created=200,
+    )
+    assert _post(client, first).status_code == 200
+    assert _post(client, later).status_code == 200
+    body = client.get("/state", params={"provider": "stripe", "ref": "pi_same"}).json()
+    assert body["deliveries"] == 2
+    assert body["applied"] == 1
+    assert body["status"] == "succeeded"
 
 
 def _state(body: dict) -> PaymentState:

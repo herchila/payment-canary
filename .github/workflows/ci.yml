@@ -145,7 +145,7 @@ jobs:
           test -f "$report"
           cat "$report"
           test "${{ steps.payment-canary.outcome }}" = "failure"
-          grep -F "STATE_URL applied increased by 2 during the replay; expected 1." "$report"
+          grep -F "STATE_URL applied increased by 2 during the replay." "$report"
 
       - name: Receiver log
         if: failure()

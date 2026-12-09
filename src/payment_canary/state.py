@@ -12,7 +12,8 @@ not JSON objects fail the check. A missing or non-integer field is unverified.
 
 Replay reads this object immediately before its two posts and again after them.
 A 404 on the before read is deliveries 0 and applied 0. The verdict uses the
-difference, so earlier state changes on the same ref are not a double apply.
+difference. Replaying an event the app already applied increases deliveries and
+leaves applied unchanged, and that is ok.
 """
 
 from dataclasses import dataclass
@@ -63,7 +64,7 @@ def fetch_payment_state(
 
 
 def require_idempotent_replay(before: PaymentState, after: PaymentState) -> None:
-    """Ok only when the replay increased deliveries by >= 2 and applied by 1."""
+    """Ok when the two posts arrived, applied grew by at most 1, and applied is not 0."""
     deliveries = after.deliveries - before.deliveries
     applied = after.applied - before.applied
     if deliveries < 0 or applied < 0:
@@ -72,18 +73,14 @@ def require_idempotent_replay(before: PaymentState, after: PaymentState) -> None
             f"(deliveries {deliveries}, applied {applied})."
         )
     if applied >= 2:
-        raise CheckFailure(
-            f"STATE_URL applied increased by {applied} during the replay; expected 1."
-        )
+        raise CheckFailure(f"STATE_URL applied increased by {applied} during the replay.")
     if deliveries < 2:
         raise CheckUnverified(
             f"STATE_URL deliveries increased by {deliveries} during the replay; "
             "the replay never reached the app."
         )
-    if applied != 1:
-        raise CheckFailure(
-            f"STATE_URL applied increased by {applied} during the replay; expected 1."
-        )
+    if after.applied < 1:
+        raise CheckFailure("STATE_URL applied is 0 after the replay.")
 
 
 def _parse_state(body: dict) -> PaymentState:
