@@ -51,7 +51,7 @@ Optional `Authorization: Bearer <STATE_TOKEN>` when `STATE_TOKEN` is set. The to
 {"status": "succeeded", "deliveries": 2, "applied": 1, "updated_at": "2026-12-03T18:00:00Z"}
 ```
 
-`applied` increases by 1 only when `status` changes. `created` then `succeeded` makes it 2. A repeat of the same status does not increment it. Replay reads the endpoint before its two posts and again after them, and judges the difference. A 404 before the posts counts as 0 and 0. Replaying an event the app already applied is the normal case: Stripe already delivered that event, so the two posts add deliveries and applied stays put.
+`applied` counts how many times the handler applied the payment's business effect. It is not a count of status transitions. Applying that effect again for a payment that is already `succeeded` increments `applied` even though `status` stays `succeeded`. An idempotent handler that skips the duplicate leaves `applied` unchanged, and `deliveries` still increases. `created` then `succeeded` is 2 when both effects ran. Replay reads the endpoint before its two posts and again after them, and judges the difference. A 404 before the posts counts as 0 and 0. Replaying an event the app already applied is the normal case: Stripe already delivered that event, so the two posts add deliveries and applied stays put. Two applications during those posts fail the check.
 
 | Replay verdict (`stripe.replay`, `mp.replay`) | When |
 | --- | --- |

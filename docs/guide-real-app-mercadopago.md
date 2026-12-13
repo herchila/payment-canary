@@ -48,7 +48,7 @@ Authorization: Bearer <STATE_TOKEN>
 | --- | --- |
 | `status` | Latest status you stored for that ref. For a canary payment that is `approved`. Replay does not compare it. Reconcile requires it to equal the payment's Mercado Pago status. |
 | `deliveries` | Webhook deliveries for that ref, including duplicates. |
-| `applied` | Times the handler stored a new status. +1 only when `status` changes. `created` then `succeeded` is 2, and that is correct. A repeat of the same status does not increment it. |
+| `applied` | Times the handler applied the payment's business effect. A second fulfillment of an already-`succeeded` or already-`approved` payment increments it even though `status` does not change. An idempotent handler that skips the duplicate does not. `created` then `succeeded` is 2 when both effects ran. |
 | `updated_at` | ISO-8601 time of the last change. The canary requires a non-empty string and does not compare it. A missing value is `unverified`. |
 
 Replay reads this endpoint before its two posts and again after them. A 404 on the before read counts as 0 and 0. The check is ok when deliveries increased by at least 2, applied increased by at most 1, and applied afterwards is at least 1. Replaying an event the app already applied (Δapplied 0) is ok. Δapplied of 2 or more fails. Applied still 0 after two deliveries fails. A counter that decreases fails. Δdeliveries below 2 is `unverified`, unless Δapplied is 2 or more, which fails. A v1 or unreadable body, before or after, is `unverified`. An error on the before read fails the check and sends no POST. Mercado Pago verdicts in this repository are unit-tested with mocks only. A real-app run has not happened.

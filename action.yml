@@ -38,10 +38,13 @@ inputs:
   state-url:
     description: >
       Your app's state endpoint (STATE_URL). GET with provider and ref.
-      Replay reads it before and after the two posts. Ok when deliveries
-      increase by at least 2, applied increases by at most 1, and applied
-      afterwards is at least 1. Replaying an event already applied is ok.
-      Out-of-order is skipped when this is empty. See the README contract.
+      Replay reads it before and after the two posts. `applied` counts
+      business-effect applications, not status transitions. A second
+      application of an already-succeeded payment increments it. Ok when
+      deliveries increase by at least 2, applied increases by at most 1,
+      and applied afterwards is at least 1. Replaying an event already
+      applied is ok. Out-of-order is skipped when this is empty. See the
+      README contract.
     required: false
     default: ""
   state-token:

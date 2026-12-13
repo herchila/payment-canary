@@ -15,7 +15,8 @@ inputs:
   dedup:
     description: >
       RECEIVER_DEDUP for this lab process. 1 (default) applies a repeated
-      event id once. 0 applies every delivery, so a replay reports applied 2.
+      event id once. 0 applies the business effect on every delivery,
+      including a second succeeded, so a replay reports applied increased by 2.
     required: false
     default: "1"
 

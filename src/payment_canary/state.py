@@ -7,13 +7,16 @@ The token is not logged.
 
 A 2xx JSON object must include `status` (non-empty string), `deliveries` and
 `applied` (integers; booleans are not integers), and `updated_at` (non-empty
-string). `count` and `event_ids` are not read. HTTP errors and bodies that are
-not JSON objects fail the check. A missing or non-integer field is unverified.
+string). `applied` counts business-effect applications, not status transitions.
+A second fulfillment of an already-succeeded payment increments it. `count` and
+`event_ids` are not read. HTTP errors and bodies that are not JSON objects fail
+the check. A missing or non-integer field is unverified.
 
 Replay reads this object immediately before its two posts and again after them.
 A 404 on the before read is deliveries 0 and applied 0. The verdict uses the
 difference. Replaying an event the app already applied increases deliveries and
-leaves applied unchanged, and that is ok.
+leaves applied unchanged, and that is ok. Applying that effect twice during
+the replay fails the check, including when `status` stays `succeeded`.
 """
 
 from dataclasses import dataclass
