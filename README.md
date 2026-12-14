@@ -63,7 +63,7 @@ This does not detect an app that re-applies an old event exactly once. That repl
 
 `stripe.out_of_order` is ok when `status == PAYMENT_CANARY_EXPECTED_STATUS` (default `succeeded`). It reads this v2 object once and does not compare `deliveries` or `applied`. A body it cannot parse is `unverified`.
 
-Stripe `ref` is the PaymentIntent id (`pi_...`). Mercado Pago `ref` is the payment `external_reference` (`payment-canary-<hex>`), not the Mercado Pago payment id. Mercado Pago replay verdicts in this repository are unit-tested with mocks only. A real-app run has not happened. Without `STATE_URL`, replay is `unverified` and out-of-order is `skipped`.
+Stripe `ref` is the PaymentIntent id (`pi_...`). Mercado Pago `ref` is the payment `external_reference` (`payment-canary-<hex>`), not the Mercado Pago payment id. Mercado Pago replay verdicts are unit-tested with mocks. On 2026-12-14 a local run against a real app, using Mercado Pago sandbox credentials, had `mp replay` ok on a healthy app and fail when the app applied the same payment twice. The webhook was delivered by the canary's signed POST, not by Mercado Pago. The app counted `applied` in its canary recorder, not in order fulfillment (unverified). Without `STATE_URL`, replay is `unverified` and out-of-order is `skipped`.
 
 Contract v2 removed `count` and `event_ids`. Field rules and a short migration note: [docs/state-endpoint.md](docs/state-endpoint.md).
 

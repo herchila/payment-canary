@@ -7,7 +7,7 @@ Python 3.12 and [uv](https://docs.astral.sh/uv/).
 | Variable | Default | Description |
 | --- | --- | --- |
 | `STRIPE_API_KEY` | — | Test key. Required to create Stripe payments. |
-| `PAYMENT_CANARY_AMOUNT` | `50` | Integer from 1 to 2000. Minor units for Stripe (`50` is $0.50 when the currency is `usd`). The same integer is sent as Mercado Pago `transaction_amount` in the account's major units (`50` is 50 of that currency). |
+| `PAYMENT_CANARY_AMOUNT` | `50` | Integer from 1 to 2000. Minor units for Stripe (`50` is $0.50 when the currency is `usd`). The same integer is sent as the Mercado Pago order `total_amount` and payment `amount` in the account's major units (`50` is `"50.00"`). |
 | `PAYMENT_CANARY_CURRENCY` | `usd` | 3-letter ISO 4217 code for Stripe, lowercase. Mercado Pago uses the currency of the access token's account. |
 | `PAYMENT_CANARY_TIMEOUT_SECONDS` | `60` | Maximum time to poll for the Stripe event and for `pending_webhooks`. |
 | `PAYMENT_CANARY_POLL_INTERVAL_SECONDS` | `2` | Delay between Stripe polls. |
@@ -22,7 +22,7 @@ Python 3.12 and [uv](https://docs.astral.sh/uv/).
 | `PAYMENT_CANARY_EXPECTED_STATUS` | `succeeded` | Status out-of-order expects from `STATE_URL`. The check is ok only when `status` equals this value. |
 | `PAYMENT_CANARY_STRIPE_API_VERSION` | — | API version the drift check expects on the webhook endpoint. |
 | `SLACK_WEBHOOK_URL` | — | Optional https Slack incoming webhook. A short summary is posted. The URL is not logged. |
-| `MP_ACCESS_TOKEN` | — | Mercado Pago access token. When unset, `run` does not include Mercado Pago checks. Creating a payment requires a `TEST-` token. |
+| `MP_ACCESS_TOKEN` | — | Mercado Pago access token. When unset, `run` does not include Mercado Pago checks. Creating a payment accepts `TEST-`, or `APP_USR-` only after `GET /users/me` reports `test_user`. |
 | `MP_WEBHOOK_URL` | — | http(s) URL that receives the signed Mercado Pago notification. Required by `mp replay`. |
 | `MP_WEBHOOK_SECRET` | — | Secret Mercado Pago shows for the webhook. Required by `mp replay`. It is not logged. |
 | `MP_PAYMENT_ID` | — | Optional. With `MP_EXTERNAL_REFERENCE`, `mp replay` signs that payment and does not create one. |

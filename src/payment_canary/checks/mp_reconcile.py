@@ -3,8 +3,9 @@
 Search uses `range=date_created`. Each payment's `external_reference` is loaded
 with `GET {STATE_URL}?provider=mercadopago&ref=<external_reference>`. A missing
 record (`applied` 0 or a non-2xx response) or a `status` that differs from the
-payment fails the check. Payments with `live_mode` true fail closed. Without
-`STATE_URL` the check is skipped and does not call Mercado Pago.
+payment fails the check. `live_mode` true fails the check unless `GET /users/me`
+confirmed `test_user` for an `APP_USR-` token. Without `STATE_URL` the check is
+skipped and does not call Mercado Pago.
 """
 
 import time
@@ -67,23 +68,30 @@ class MercadoPagoReconcileCheck:
                 True,
             )
         require_http_url(self._settings.webhook.state_url, "STATE_URL")
-        try:
-            token = validate_mp_access_token(
-                self._settings.mp.access_token,
-                creates_payment=False,
-            )
-        except MpCredentialError as exc:
-            raise CheckFailure(str(exc)) from exc
         end = datetime.fromtimestamp(self._now(), tz=UTC)
         begin = end - _WINDOW
         timeout = self._settings.stripe.http_timeout_seconds
+        secret = self._settings.mp.access_token
         try:
             with open_mp_client(timeout) as client:
-                payments = self._search(client, token, begin=begin, end=end)
-                problems = self._compare(client, payments)
+                try:
+                    access = validate_mp_access_token(
+                        secret,
+                        creates_payment=False,
+                        client=client,
+                    )
+                except MpCredentialError as exc:
+                    raise CheckFailure(str(exc)) from exc
+                secret = access.token
+                payments = self._search(client, access.token, begin=begin, end=end)
+                problems = self._compare(
+                    client,
+                    payments,
+                    confirmed_test_user=access.confirmed_test_user,
+                )
         except httpx.HTTPError as exc:
             raise CheckFailure(
-                "Mercado Pago search failed: " + public_mp_error(exc, token)
+                "Mercado Pago search failed: " + public_mp_error(exc, secret)
             ) from exc
         if problems:
             shown = "; ".join(problems[:5])
@@ -143,12 +151,18 @@ class MercadoPagoReconcileCheck:
             "in the last 24 hours. Narrow the account before reconciling."
         )
 
-    def _compare(self, client: httpx.Client, payments: list[dict]) -> list[str]:
+    def _compare(
+        self,
+        client: httpx.Client,
+        payments: list[dict],
+        *,
+        confirmed_test_user: bool,
+    ) -> list[str]:
         problems: list[str] = []
         state_url = self._settings.webhook.state_url
         for payment in payments:
             payment_id = payment.get("id", "?")
-            if payment.get("live_mode") is True:
+            if payment.get("live_mode") is True and not confirmed_test_user:
                 problems.append(f"payment {payment_id} has live_mode true.")
                 continue
             reference = payment.get("external_reference")

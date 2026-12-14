@@ -10,13 +10,15 @@ Use a Stripe test key (`sk_test_` or `rk_test_`) for anything that creates a Str
 
 ## Mercado Pago
 
-Mercado Pago's Checkout API credentials page says the test access token for those integrations starts with `APP_USR`. Production credentials use the same prefix, so a string that starts with `APP_USR-` might be a test token or a production token. The Payments API documents a separate `TEST-` access token that is valid for test charges.
+Mercado Pago's Checkout API credentials page says the test access token starts with `APP_USR`. Production credentials use the same prefix, so the prefix cannot tell a test token from a production token. `TEST-` is a legacy test token.
 
-This canary will not create a payment unless the token starts with `TEST-`. `APP_USR-` is rejected before `POST /v1/card_tokens` and `POST /v1/payments`. There is no call that can prove an `APP_USR-` token is a test token without risking a real charge, so those tokens cannot run `mp roundtrip`.
+Before creating a payment, this canary accepts `TEST-`, or `APP_USR-` only after `GET https://api.mercadopago.com/users/me` returns `tags` containing `test_user`. Any other token, and an `APP_USR-` account that is not a test user, is rejected before `POST /v1/card_tokens` and `POST /v1/orders`. The token is not logged. The order is charged in the account currency.
 
-`mp reconcile`, and `mp replay` when both `MP_PAYMENT_ID` and `MP_EXTERNAL_REFERENCE` are already set, accept `TEST-` or `APP_USR-` because they do not create a payment. Search still fails if any returned payment has `live_mode` true. An empty 24-hour window does not prove the token is a test token. Do not point `MP_PAYMENT_ID` at a production payment: that replay path does not ask Mercado Pago whether the id is live.
+Payments for a confirmed test user can come back with `live_mode` true. That value is accepted only after the `test_user` tag was confirmed. A `TEST-` token is not confirmed that way, so `live_mode` true still fails.
 
-The composite action's `run` command includes `mp roundtrip` whenever `MP_ACCESS_TOKEN` is set. An `APP_USR-` token fails that check before a payment is created. `run` cannot skip the round trip.
+`mp reconcile`, and `mp replay` when both `MP_PAYMENT_ID` and `MP_EXTERNAL_REFERENCE` are already set, accept `TEST-` or `APP_USR-` because they do not create a payment. Reconcile calls `/users/me` for an `APP_USR-` token and accepts `live_mode` true only when that call confirms `test_user`. Otherwise `live_mode` true still fails. An empty 24-hour window does not prove the token is a test token. Do not point `MP_PAYMENT_ID` at a production payment: that replay path does not ask Mercado Pago whether the id is live.
+
+The composite action's `run` command includes `mp roundtrip` whenever `MP_ACCESS_TOKEN` is set. An `APP_USR-` token that is not a confirmed test user fails that check before a payment is created. `run` cannot skip the round trip.
 
 ## One account per provider
 

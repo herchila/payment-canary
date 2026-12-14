@@ -30,4 +30,4 @@ When you publish this commit:
 
 ## Test keys
 
-Stripe payment creation accepts `sk_test_` and `rk_test_` and rejects `sk_live_` and `rk_live_`. Mercado Pago payment creation accepts only a `TEST-` access token.
+Stripe payment creation accepts `sk_test_` and `rk_test_` and rejects `sk_live_` and `rk_live_`. Mercado Pago payment creation accepts `TEST-`, or `APP_USR-` only when `GET /users/me` tags include `test_user`.

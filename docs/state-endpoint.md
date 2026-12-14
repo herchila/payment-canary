@@ -50,7 +50,7 @@ A non-2xx response fails the check with `STATE_URL returned HTTP <code>.` The bo
 
 Two applications during the replay fail the check. Each one increments `applied`, including when `status` stays `succeeded`. This does not detect an app that re-applies an old event exactly once. That replay increases applied by 1, which is also what a first apply looks like, so the check stays ok.
 
-Mercado Pago replay verdicts in this repository are unit-tested with mocks only. A real-app run has not happened. The lab receiver speaks Stripe.
+Mercado Pago replay verdicts are unit-tested with mocks. On 2026-12-14 a local run against a real app, using Mercado Pago sandbox credentials, had `mp replay` ok on a healthy app and fail when the app applied the same payment twice. The webhook was delivered by the canary's signed POST, not by Mercado Pago. The app counted `applied` in its canary recorder, not in order fulfillment (unverified). The lab receiver speaks Stripe.
 
 `stripe.out_of_order` is skipped when `STATE_URL` is unset and sends nothing. When it is set, the check reads this v2 object once, after the posts, and is ok only when `status` equals `PAYMENT_CANARY_EXPECTED_STATUS` (default `succeeded`). It does not compare `deliveries` or `applied`. A body it cannot parse is `unverified`.
 
