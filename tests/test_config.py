@@ -3,6 +3,7 @@ import pytest
 from payment_canary.config import (
     DEFAULT_AMOUNT,
     DEFAULT_CURRENCY,
+    DEFAULT_MP_AMOUNT,
     MAX_AMOUNT,
     ConfigError,
     Settings,
@@ -29,6 +30,7 @@ def test_defaults() -> None:
     assert settings.mp.webhook_secret == ""
     assert settings.mp.webhook_url == ""
     assert settings.mp.enabled is False
+    assert settings.mp.amount == DEFAULT_MP_AMOUNT
 
 
 def test_overrides() -> None:
@@ -71,6 +73,8 @@ def test_replay_url_defaults_to_webhook_url_and_can_be_overridden() -> None:
         ({"PAYMENT_CANARY_AMOUNT": "no"}, "integer"),
         ({"PAYMENT_CANARY_AMOUNT": "0"}, str(MAX_AMOUNT)),
         ({"PAYMENT_CANARY_AMOUNT": "2001"}, str(MAX_AMOUNT)),
+        ({"PAYMENT_CANARY_MP_AMOUNT": "no"}, "PAYMENT_CANARY_MP_AMOUNT"),
+        ({"PAYMENT_CANARY_MP_AMOUNT": "0"}, "major units"),
         ({"PAYMENT_CANARY_CURRENCY": "us"}, "3-letter"),
         ({"PAYMENT_CANARY_TIMEOUT_SECONDS": "-1"}, "greater than 0"),
         ({"PAYMENT_CANARY_TIMEOUT_SECONDS": "inf"}, "greater than 0"),

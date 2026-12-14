@@ -7,7 +7,8 @@ Python 3.12 and [uv](https://docs.astral.sh/uv/).
 | Variable | Default | Description |
 | --- | --- | --- |
 | `STRIPE_API_KEY` | — | Test key. Required to create Stripe payments. |
-| `PAYMENT_CANARY_AMOUNT` | `50` | Integer from 1 to 2000. Minor units for Stripe (`50` is $0.50 when the currency is `usd`). The same integer is sent as the Mercado Pago order `total_amount` and payment `amount` in the account's major units (`50` is `"50.00"`). |
+| `PAYMENT_CANARY_AMOUNT` | `50` | Integer from 1 to 2000. Minor units for Stripe only (`50` is $0.50 when the currency is `usd`). |
+| `PAYMENT_CANARY_MP_AMOUNT` | `1` | Integer from 1 to 2000. Major units of the Mercado Pago account currency. Sent as `"1.00"` on the order `total_amount` and payment `amount`. Independent of `PAYMENT_CANARY_AMOUNT`. Set `50` to charge `"50.00"`, which is what older releases did when `PAYMENT_CANARY_AMOUNT` was `50`. |
 | `PAYMENT_CANARY_CURRENCY` | `usd` | 3-letter ISO 4217 code for Stripe, lowercase. Mercado Pago uses the currency of the access token's account. |
 | `PAYMENT_CANARY_TIMEOUT_SECONDS` | `60` | Maximum time to poll for the Stripe event and for `pending_webhooks`. |
 | `PAYMENT_CANARY_POLL_INTERVAL_SECONDS` | `2` | Delay between Stripe polls. |
@@ -40,7 +41,7 @@ Stripe:
 - `stripe failed-deliveries` lists the last 24 hours of events whose delivery failed or is still pending past the timeout.
 - `stripe drift` compares a webhook endpoint's `api_version` with `PAYMENT_CANARY_STRIPE_API_VERSION`.
 
-`self-test` does not call Stripe. It signs one synthetic `succeeded` event, posts it once, then runs replay (the same event, twice) and the out-of-order pair against `REPLAY_WEBHOOK_URL`. That first POST does not follow redirects. A 3xx response fails the command, the same way any other non-2xx webhook POST fails. With dedup, replay is ok because the handler does not apply the succeeded effect again, so `applied` does not increase. With dedup off, each replay post applies that effect again, `status` stays `succeeded`, `applied` increases by 2, and the check fails. Out-of-order requires status `succeeded`. `STRIPE_API_KEY` is not used. The composite action still requires the `stripe-api-key` input. Mercado Pago verdicts are unit-tested with mocks only.
+`self-test` does not call Stripe. It signs one synthetic `succeeded` event, posts it once, then runs replay (the same event, twice) and the out-of-order pair against `REPLAY_WEBHOOK_URL`. That first POST does not follow redirects. A 3xx response fails the command, the same way any other non-2xx webhook POST fails. With dedup, replay is ok because the handler does not apply the succeeded effect again, so `applied` does not increase. With dedup off, each replay post applies that effect again, `status` stays `succeeded`, `applied` increases by 2, and the check fails. Out-of-order requires status `succeeded`. `STRIPE_API_KEY` is not used. The composite action still requires the `stripe-api-key` input. Mercado Pago checks are unit-tested with mocks. On 2026-12-14, locally, against a real app with Mercado Pago sandbox, `mp roundtrip`, `mp replay`, and `mp reconcile` were ok, and replay failed when the app applied the same payment twice. The webhook was delivered by the canary's signed POST, not by Mercado Pago. Applied was counted in the app's canary recorder, not fulfillment (unverified).
 
 The action accepts `run` and `self-test` only. The individual `stripe` and `mp` commands are for the CLI.
 
@@ -50,7 +51,7 @@ Every run writes a plain-text report to stdout. Each line shows the check name, 
 
 When `GITHUB_STEP_SUMMARY` is set, the markdown table is appended to that file as well. If `SLACK_WEBHOOK_URL` is set, a short summary is posted there. Configuration errors use the same plain-text format before a non-zero exit. Secrets, signatures, and the Slack URL are not written into the report.
 
-Stripe reads, and the PaymentIntent create and confirm calls (those send idempotency keys), use `max_network_retries=2`. Mercado Pago requests use the HTTP timeout and do not retry a create; the idempotency key is there so a manual retry of the same request does not create a second charge.
+Stripe reads, and the PaymentIntent create and confirm calls (those send idempotency keys), use `max_network_retries=2`. Mercado Pago creates use the HTTP timeout and are not retried; the idempotency key is there so a manual retry of the same request does not create a second charge. After the order is processed, `GET /v1/payments/search` is retried for up to 10 seconds while it returns no payment, because that search is eventually consistent. The numeric `results[].id` is what `mp replay` signs. The Orders transaction id is not.
 
 ## Tests
 

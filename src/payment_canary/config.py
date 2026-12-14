@@ -7,6 +7,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 DEFAULT_AMOUNT = 50
+DEFAULT_MP_AMOUNT = 1
 DEFAULT_CURRENCY = "usd"
 DEFAULT_TIMEOUT_SECONDS = 60.0
 DEFAULT_POLL_INTERVAL_SECONDS = 2.0
@@ -61,6 +62,7 @@ class MercadoPagoSettings:
     webhook_url: str
     payment_id: str
     external_reference: str
+    amount: int
 
     @property
     def enabled(self) -> bool:
@@ -119,6 +121,7 @@ class Settings:
                 webhook_url=source.get("MP_WEBHOOK_URL", "").strip(),
                 payment_id=source.get("MP_PAYMENT_ID", "").strip(),
                 external_reference=source.get("MP_EXTERNAL_REFERENCE", "").strip(),
+                amount=_mp_amount(source.get("PAYMENT_CANARY_MP_AMOUNT")),
             ),
         )
 
@@ -155,6 +158,20 @@ def _amount(raw: str | None) -> int:
     if value < 1 or value > MAX_AMOUNT:
         raise ConfigError(
             f"PAYMENT_CANARY_AMOUNT must be between 1 and {MAX_AMOUNT} (minor units)."
+        )
+    return value
+
+
+def _mp_amount(raw: str | None) -> int:
+    if raw is None or raw.strip() == "":
+        return DEFAULT_MP_AMOUNT
+    try:
+        value = int(raw)
+    except ValueError as exc:
+        raise ConfigError(f"PAYMENT_CANARY_MP_AMOUNT must be an integer. Got: {raw!r}.") from exc
+    if value < 1 or value > MAX_AMOUNT:
+        raise ConfigError(
+            f"PAYMENT_CANARY_MP_AMOUNT must be between 1 and {MAX_AMOUNT} (major units)."
         )
     return value
 

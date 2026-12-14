@@ -1,10 +1,13 @@
 """Create one approved Mercado Pago test order via `POST /v1/orders`.
 
-`POST /v1/payments` returns 401 for Checkout Pro test tokens. The amount is the
-account currency (ARS on the 2026-12-14 sandbox run). Cardholder `APRO`.
-`TEST-` is legacy. `APP_USR-` requires `GET /users/me` tag `test_user` before
-any POST. Card-token and order requests send `X-Idempotency-Key`.
-`live_mode: true` fails unless that call confirmed `test_user`.
+`POST /v1/payments` returns 401 for Checkout Pro test tokens. The amount is
+`PAYMENT_CANARY_MP_AMOUNT` in major units (default `"1.00"`), not the Stripe
+minor-unit amount. Cardholder `APRO`. `TEST-` is legacy. `APP_USR-` requires
+`GET /users/me` tag `test_user` before any POST. Card-token and order requests
+send `X-Idempotency-Key`. The Orders transaction id (`PAY01...`) is not the
+webhook id. After the order is processed, `GET /v1/payments/search` resolves
+the numeric Payments id. `live_mode: true` fails unless that call confirmed
+`test_user`.
 """
 
 import uuid
@@ -20,6 +23,10 @@ from payment_canary.mp_http import open_mp_client, public_mp_error, require_json
 from payment_canary.mp_keys import MpCredentialError, validate_mp_access_token
 
 CHECK_NAME = "mp.roundtrip"
+# Search is eventually consistent. Empty results are retried inside this budget.
+_SEARCH_BUDGET_SECONDS = 10.0
+_SEARCH_BACKOFF_SECONDS = 0.25
+# https://www.mercadopago.com.ar/developers/en/reference/online-payments/checkout-api-payments/search-payments/get
 
 # Published Mercado Pago test card. Cardholder APRO approves the test payment.
 _TEST_CARD_NUMBER = "4509953566233704"
@@ -85,33 +92,26 @@ class MercadoPagoRoundtripCheck:
                     card_token=card_token,
                     external_reference=external_reference,
                 )
+                _require_processed_order(
+                    order,
+                    external_reference,
+                    confirmed_test_user=access.confirmed_test_user,
+                )
+                payment_id = self._numeric_payment_id(
+                    client,
+                    token,
+                    (*secrets, card_token),
+                    external_reference,
+                    confirmed_test_user=access.confirmed_test_user,
+                )
         except httpx.HTTPError as exc:
             raise CheckFailure(
                 "Mercado Pago request failed: " + public_mp_error(exc, *secrets)
             ) from exc
-        payment = _payment(order)
-        payment_id = payment.get("id")
-        if not isinstance(payment_id, int | str) or str(payment_id).strip() == "":
-            raise CheckFailure("Mercado Pago did not return a payment id.")
-        payment_id_text = str(payment_id).strip()
-        live_mode = order.get("live_mode") is True or payment.get("live_mode") is True
-        if live_mode and not access.confirmed_test_user:
-            raise CheckFailure(
-                f"Payment {payment_id_text} was created with live_mode true. "
-                "Refusing to treat it as a test payment. "
-                "The account was not confirmed as test_user."
-            )
-        if not _accredited(order) or not _accredited(payment):
-            raise CheckFailure(
-                f"Payment {payment_id_text} status is {payment.get('status')!s} "
-                f"({payment.get('status_detail')!s}); expected processed (accredited)."
-            )
-        if order.get("external_reference") != external_reference:
-            raise CheckFailure("Mercado Pago did not echo the external_reference.")
-        self._catalog.mp_payment_id = payment_id_text
+        self._catalog.mp_payment_id = payment_id
         self._catalog.mp_external_reference = external_reference
         return (
-            f"Created payment {payment_id_text} with external_reference {external_reference}; "
+            f"Created payment {payment_id} with external_reference {external_reference}; "
             "status processed."
         )
 
@@ -150,7 +150,7 @@ class MercadoPagoRoundtripCheck:
         card_token: str,
         external_reference: str,
     ) -> dict:
-        amount = f"{self._settings.stripe.amount}.00"
+        amount = f"{self._settings.mp.amount}.00"
         response = client.post(
             "/v1/orders",
             headers=_headers(token),
@@ -182,6 +182,142 @@ class MercadoPagoRoundtripCheck:
             what="order",
             secrets=(*secrets, card_token),
         )
+
+    def _numeric_payment_id(
+        self,
+        client: httpx.Client,
+        token: str,
+        secrets: tuple[str, ...],
+        external_reference: str,
+        *,
+        confirmed_test_user: bool,
+    ) -> str:
+        deadline = self._clock.monotonic() + _SEARCH_BUDGET_SECONDS
+        backoff = _SEARCH_BACKOFF_SECONDS
+        reason = (
+            "Mercado Pago payment search returned no payment for "
+            f"external_reference {external_reference}."
+        )
+        while True:
+            response = client.get(
+                "/v1/payments/search",
+                headers={"Authorization": f"Bearer {token}"},
+                params={
+                    "sort": "date_created",
+                    "criteria": "desc",
+                    "external_reference": external_reference,
+                },
+            )
+            body = require_json_object(response, what="payment search", secrets=secrets)
+            payment_id, reason, retry = _search_payment(
+                body,
+                external_reference,
+                confirmed_test_user=confirmed_test_user,
+            )
+            if payment_id is not None:
+                return payment_id
+            if not retry or self._clock.monotonic() >= deadline:
+                raise CheckFailure(reason)
+            remaining = deadline - self._clock.monotonic()
+            self._clock.sleep(min(backoff, remaining))
+            backoff = min(backoff * 2, 2.0)
+
+
+def _require_processed_order(
+    order: dict,
+    external_reference: str,
+    *,
+    confirmed_test_user: bool,
+) -> None:
+    payment = _payment(order)
+    payment_id = payment.get("id")
+    if not isinstance(payment_id, int | str) or str(payment_id).strip() == "":
+        raise CheckFailure("Mercado Pago did not return a payment id.")
+    payment_id_text = str(payment_id).strip()
+    live_mode = order.get("live_mode") is True or payment.get("live_mode") is True
+    if live_mode and not confirmed_test_user:
+        raise CheckFailure(
+            f"Payment {payment_id_text} was created with live_mode true. "
+            "Refusing to treat it as a test payment. "
+            "The account was not confirmed as test_user."
+        )
+    if not _accredited(order) or not _accredited(payment):
+        raise CheckFailure(
+            f"Payment {payment_id_text} status is {payment.get('status')!s} "
+            f"({payment.get('status_detail')!s}); expected processed (accredited)."
+        )
+    if order.get("external_reference") != external_reference:
+        raise CheckFailure("Mercado Pago did not echo the external_reference.")
+
+
+def _search_payment(
+    body: dict,
+    external_reference: str,
+    *,
+    confirmed_test_user: bool,
+) -> tuple[str | None, str, bool]:
+    """Return `(numeric id, failure, retry)`. Retry only while no row is visible."""
+    results = body.get("results")
+    if not isinstance(results, list):
+        return None, "Mercado Pago payment search did not return results.", False
+    missing = (
+        "Mercado Pago payment search returned no payment for "
+        f"external_reference {external_reference}."
+    )
+    if not results:
+        return None, missing, True
+    paging = body.get("paging")
+    total = paging.get("total") if isinstance(paging, dict) else None
+    if isinstance(total, bool):
+        total = None
+    count = total if isinstance(total, int) else len(results)
+    if count != 1 or len(results) != 1 or not isinstance(results[0], dict):
+        return (
+            None,
+            "Mercado Pago payment search returned "
+            f"{count} payments for external_reference {external_reference}; "
+            "expected exactly one.",
+            False,
+        )
+    payment = results[0]
+    payment_id = _digits(payment.get("id"))
+    if payment_id is None:
+        return (
+            None,
+            f"Mercado Pago payment search returned a non-numeric payment id {payment.get('id')!r}.",
+            False,
+        )
+    if payment.get("external_reference") != external_reference:
+        return None, "Mercado Pago payment search external_reference does not match.", False
+    if payment.get("status") != "approved":
+        return (
+            None,
+            f"Payment {payment_id} status is {payment.get('status')!s}; expected approved.",
+            False,
+        )
+    if payment.get("live_mode") is True and not confirmed_test_user:
+        return (
+            None,
+            f"Payment {payment_id} was created with live_mode true. "
+            "Refusing to treat it as a test payment. "
+            "The account was not confirmed as test_user.",
+            False,
+        )
+    return payment_id, "", False
+
+
+def _digits(value: object) -> str | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        number = value
+    elif isinstance(value, str) and value.isdigit():
+        number = int(value)
+    else:
+        return None
+    if number < 1 or str(number) != str(value):
+        return None
+    return str(number)
 
 
 def _payment(order: dict) -> dict:
