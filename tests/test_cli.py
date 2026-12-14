@@ -28,17 +28,17 @@ def test_success_exits_zero(args: list[str]) -> None:
 
     assert result.exit_code == 0, result.output
     assert result.exception is None
-    assert "stripe.roundtrip: pass —" in result.stdout
+    assert "stripe.roundtrip: ok —" in result.stdout
     assert "pending_webhooks=0" in result.stdout
     if args == ["run"]:
         assert "stripe.replay: unverified —" in result.stdout
         assert "stripe.out_of_order: skipped —" in result.stdout
-        assert "stripe.failed_deliveries: pass —" in result.stdout
-        assert "stripe.drift: pass —" in result.stdout
+        assert "stripe.failed_deliveries: ok —" in result.stdout
+        assert "stripe.drift: ok —" in result.stdout
         assert "idempotency is unverified" in result.stdout
         assert "1 unverified" in result.stdout
     else:
-        assert "Summary: 1 pass, 0 fail" in result.stdout
+        assert "Summary: 1 ok, 0 fail" in result.stdout
 
 
 @pytest.mark.parametrize("args", [["run"], ["stripe", "roundtrip"]])
@@ -104,7 +104,7 @@ def test_summary_file_receives_the_report(tmp_path: Path) -> None:
             ),
         )
     assert result.exit_code == 0, result.output
-    assert "stripe.roundtrip: pass —" in result.stdout
+    assert "stripe.roundtrip: ok —" in result.stdout
     text = summary.read_text(encoding="utf-8")
     assert text.startswith("earlier\n")
     assert "| stripe.roundtrip | ok |" in text

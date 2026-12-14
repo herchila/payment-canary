@@ -28,9 +28,9 @@ def test_exit_code_is_nonzero_when_any_check_fails() -> None:
         stdout=output,
     )
     assert code == 1
-    assert "uno: pass —" in output.getvalue()
+    assert "uno: ok —" in output.getvalue()
     assert "dos: fail —" in output.getvalue()
-    assert "Summary: 1 pass, 1 fail" in output.getvalue()
+    assert "Summary: 1 ok, 1 fail" in output.getvalue()
 
 
 def test_exit_code_is_zero_when_every_check_passes() -> None:
@@ -42,7 +42,7 @@ def test_exit_code_is_zero_when_every_check_passes() -> None:
         stdout=output,
     )
     assert code == 0
-    assert "Summary: 1 pass, 0 fail" in output.getvalue()
+    assert "Summary: 1 ok, 0 fail" in output.getvalue()
 
 
 def test_unexpected_exception_becomes_a_failed_check() -> None:
@@ -82,7 +82,7 @@ def test_unwritable_summary_fails_the_process(tmp_path) -> None:
         stdout=output,
     )
     assert code == 1
-    assert "uno: pass —" in output.getvalue()
+    assert "uno: ok —" in output.getvalue()
 
 
 class _Buffer:

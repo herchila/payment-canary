@@ -1,4 +1,10 @@
-name: payment-canary
+# Lab demo for this repository. It is not the workflow to copy into an app.
+# The job starts examples/receiver on the runner and points replay and
+# STATE_URL at that process. Stripe's own delivery still uses WEBHOOK_URL,
+# because Stripe has to reach a public host.
+# A real app uses its own webhook URL and its own STATE_URL.
+# See examples/consumer-workflow.yml and docs/ci.md.
+name: payment-canary demo
 
 on:
   workflow_dispatch:

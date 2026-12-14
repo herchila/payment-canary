@@ -1,0 +1,35 @@
+# Consumer workflow. Copy this file into the application repository as
+# .github/workflows/payment-canary.yml.
+#
+# uses: herchila/payment-canary@v0 checks out this action for you.
+# Do not checkout payment-canary, and do not start examples/receiver.
+# WEBHOOK_URL and STATE_URL are your application's endpoints.
+#
+# The floating tag v0 is created when v0.1.0 is published. See
+# docs/release-v0.1.0.md. Until that tag exists, this workflow cannot run.
+
+name: payment-canary
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  canary:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Payment canary
+        uses: herchila/payment-canary@v0
+        with:
+          stripe-api-key: ${{ secrets.STRIPE_API_KEY }}
+          stripe-webhook-secret: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
+          webhook-url: ${{ secrets.WEBHOOK_URL }}
+          state-url: ${{ secrets.STATE_URL }}
+          state-token: ${{ secrets.STATE_TOKEN }}
+          slack-webhook-url: ${{ secrets.SLACK_WEBHOOK_URL }}
+          stripe-api-version: "2026-11-18.endive"
+          mp-access-token: ${{ secrets.MP_ACCESS_TOKEN }}
+          mp-webhook-secret: ${{ secrets.MP_WEBHOOK_SECRET }}
+          mp-webhook-url: ${{ secrets.MP_WEBHOOK_URL }}

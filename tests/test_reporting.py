@@ -21,7 +21,7 @@ def test_render_empty() -> None:
     assert "**0 ok, 0 fail**" in markdown
 
 
-def test_render_log_uses_pass_and_failure_error_line() -> None:
+def test_render_log_uses_ok_and_failure_error_line() -> None:
     log = render_log(
         [
             CheckResult("stripe.roundtrip", True, "PaymentIntent pi_1 succeeded", 1.0),
@@ -35,11 +35,11 @@ def test_render_log_uses_pass_and_failure_error_line() -> None:
             CheckResult("config", False, "STRIPE_API_KEY is empty.", 0.0),
         ]
     )
-    assert "stripe.roundtrip: pass — PaymentIntent pi_1 succeeded" in log
+    assert "stripe.roundtrip: ok — PaymentIntent pi_1 succeeded" in log
     assert "stripe.replay: unverified — STATE_URL is unverified" in log
     assert "config: fail — STRIPE_API_KEY is empty." in log
     assert "  error: STRIPE_API_KEY is empty." in log
-    assert "Summary: 1 pass, 1 fail, 1 unverified" in log
+    assert "Summary: 1 ok, 1 fail, 1 unverified" in log
 
 
 def test_emit_writes_log_to_stdout_when_summary_is_unset() -> None:
@@ -50,7 +50,7 @@ def test_emit_writes_log_to_stdout_when_summary_is_unset() -> None:
         stdout=output,
     )
     text = output.getvalue()
-    assert "stripe.roundtrip: pass — ok" in text
+    assert "stripe.roundtrip: ok — ok" in text
     assert "| stripe.roundtrip |" not in text
 
 
@@ -63,7 +63,7 @@ def test_emit_writes_log_and_appends_markdown_to_summary(tmp_path) -> None:
         env={"GITHUB_STEP_SUMMARY": str(path)},
         stdout=output,
     )
-    assert "stripe.roundtrip: pass — pi_1" in output.getvalue()
+    assert "stripe.roundtrip: ok — pi_1" in output.getvalue()
     summary = path.read_text(encoding="utf-8")
     assert summary.startswith("earlier\n")
     assert "| stripe.roundtrip | ok |" in summary

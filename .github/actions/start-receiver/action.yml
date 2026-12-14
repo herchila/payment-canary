@@ -1,7 +1,8 @@
 name: Start the local reference receiver
 description: >
-  Install uv and Python 3.12, then start examples/receiver on 127.0.0.1:8765.
-  The manual canary and the CI smoke job both use this action.
+  Lab only. Not a production server. Install uv and Python 3.12, then start
+  examples/receiver on 127.0.0.1:8765. The demo workflow and the CI smoke job
+  both use this action. A real app does not.
 
 inputs:
   stripe-webhook-secret:

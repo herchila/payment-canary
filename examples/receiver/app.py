@@ -1,6 +1,11 @@
 """In-memory Stripe receiver and STATE_URL.
 
-Run it next to the canary when there is no deployed app. Stripe's own delivery
+Reference implementation for the contract. Not for production: the store is
+the process memory, there is no authentication beyond an optional bearer
+token, and a restart forgets every payment. Do not deploy it.
+
+The demo workflow in this repository starts it on 127.0.0.1:8765. A real app
+uses its own webhook endpoint and its own STATE_URL. Stripe's own delivery
 still goes to WEBHOOK_URL. Replay and out-of-order POST here, then GET /state.
 
     uv run uvicorn --app-dir examples receiver.app:app --host 127.0.0.1 --port 8765

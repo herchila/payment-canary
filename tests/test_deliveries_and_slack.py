@@ -159,7 +159,7 @@ def test_slack_summary_is_posted_and_unverified_does_not_fail() -> None:
     assert code == 0
     text = output.getvalue()
     assert "stripe.replay: unverified —" in text
-    assert "slack: pass —" in text
+    assert "slack: ok —" in text
     assert "1 unverified" in text
     assert "secret-token" not in body
     assert "unverified stripe.replay" in body
