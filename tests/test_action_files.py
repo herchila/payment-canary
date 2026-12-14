@@ -42,6 +42,7 @@ def test_ci_actions_run_on_node_24_generations() -> None:
     smoke = workflow.split("check-smoke:", 1)[1]
     assert "uv sync" not in smoke
     assert "command: self-test" in smoke
+    assert 'grep -F "applied increased by 0"' in smoke
     assert "check-actionlint:" in workflow
     assert "actionlint_version=1.7.12" in workflow
     assert "shellcheck_version=0.12.0" in workflow

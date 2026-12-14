@@ -149,7 +149,10 @@ def _deliver_self_test_event(settings: Settings, payload: str, timestamp: int) -
     webhook = settings.webhook
     url = require_http_url(webhook.replay_url, webhook.replay_url_name())
     secret = require_webhook_secret(webhook.secret)
-    with httpx.Client(timeout=settings.stripe.http_timeout_seconds) as client:
+    with httpx.Client(
+        timeout=settings.stripe.http_timeout_seconds,
+        follow_redirects=False,
+    ) as client:
         post_signed_webhook(client, url, payload, secret, timestamp, attempt=1)
 
 

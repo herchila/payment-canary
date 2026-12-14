@@ -100,6 +100,7 @@ jobs:
           report="${{ runner.temp }}/payment-canary-report.txt"
           test -f "$report"
           grep -F "stripe.replay: ok —" "$report"
+          grep -F "applied increased by 0" "$report"
           grep -F "stripe.out_of_order: ok —" "$report"
           grep -F "Summary: 2 ok, 0 fail" "$report"
 

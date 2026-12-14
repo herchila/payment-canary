@@ -9,7 +9,9 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+import httpx
 import pytest
+import respx
 from typer.testing import CliRunner
 
 from payment_canary.cli import app
@@ -127,3 +129,43 @@ def test_self_test_dedup_off_fails_an_already_delivered_replay(
     assert "stripe.replay: fail —" in result.stdout
     assert "STATE_URL applied increased by 2 during the replay." in result.stdout
     assert "stripe.out_of_order: ok —" in result.stdout
+
+
+def test_self_test_pre_delivery_does_not_follow_a_redirect(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A 3xx on the pre-delivery POST fails. The redirect is not followed."""
+    flags: list[object] = []
+    real_client = httpx.Client
+
+    def spy(*args, **kwargs):
+        flags.append(kwargs.get("follow_redirects", "unset"))
+        return real_client(*args, **kwargs)
+
+    monkeypatch.setattr("payment_canary.cli.httpx.Client", spy)
+    secret = "whsec_redirect_test_value"
+    with respx.mock:
+        respx.post("https://hooks.test/stripe").mock(
+            return_value=httpx.Response(302, headers={"Location": "https://elsewhere.test/hook"})
+        )
+        result = runner.invoke(
+            app,
+            ["self-test"],
+            env={
+                "STRIPE_API_KEY": "",
+                "STRIPE_WEBHOOK_SECRET": secret,
+                "REPLAY_WEBHOOK_URL": "https://hooks.test/stripe",
+                "WEBHOOK_URL": "https://public.example/stripe",
+                "STATE_URL": "",
+                "STATE_TOKEN": "",
+                "SLACK_WEBHOOK_URL": "",
+                "MP_ACCESS_TOKEN": "",
+                "GITHUB_STEP_SUMMARY": "",
+            },
+        )
+        hosts = [call.request.url.host for call in respx.calls]
+    assert result.exit_code == 1, result.output
+    assert "self-test: fail —" in result.stdout
+    assert "HTTP 302" in result.stdout
+    assert "unverified" not in result.stdout
+    assert hosts == ["hooks.test"]
+    assert flags == [False]
+    assert secret not in result.stdout
