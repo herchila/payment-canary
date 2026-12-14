@@ -40,7 +40,7 @@ Stripe:
 - `stripe failed-deliveries` lists the last 24 hours of events whose delivery failed or is still pending past the timeout.
 - `stripe drift` compares a webhook endpoint's `api_version` with `PAYMENT_CANARY_STRIPE_API_VERSION`.
 
-`self-test` does not call Stripe. It signs one synthetic event, posts it once, then runs replay (the same event, twice) and the out-of-order pair against `REPLAY_WEBHOOK_URL`. That first POST does not follow redirects. A 3xx response fails the command, the same way any other non-2xx webhook POST fails. With dedup, replay is ok because applied does not increase. Out-of-order requires status `succeeded`. `STRIPE_API_KEY` is not used. The composite action still requires the `stripe-api-key` input. Mercado Pago verdicts are unit-tested with mocks only.
+`self-test` does not call Stripe. It signs one synthetic `succeeded` event, posts it once, then runs replay (the same event, twice) and the out-of-order pair against `REPLAY_WEBHOOK_URL`. That first POST does not follow redirects. A 3xx response fails the command, the same way any other non-2xx webhook POST fails. With dedup, replay is ok because the handler does not apply the succeeded effect again, so `applied` does not increase. With dedup off, each replay post applies that effect again, `status` stays `succeeded`, `applied` increases by 2, and the check fails. Out-of-order requires status `succeeded`. `STRIPE_API_KEY` is not used. The composite action still requires the `stripe-api-key` input. Mercado Pago verdicts are unit-tested with mocks only.
 
 The action accepts `run` and `self-test` only. The individual `stripe` and `mp` commands are for the CLI.
 

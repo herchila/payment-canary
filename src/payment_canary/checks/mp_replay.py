@@ -6,8 +6,11 @@ Mercado Pago payment id. `STATE_URL` is queried with `provider=mercadopago` and
 `ref` set to the payment's `external_reference`. The check reads `STATE_URL`
 before the posts and again after them. It is ok when deliveries increased by
 at least 2, applied increased by at most 1, and applied afterwards is at least
-1. Replaying an event the app already applied is ok. A 404 before the posts
-counts as 0 and 0. Without `STATE_URL` the delivery is reported as unverified.
+1. `applied` counts business-effect applications. A second application of an
+already-approved payment increments it, and two of those during the replay
+fail the check. Replaying an event the app already applied is ok. A 404
+before the posts counts as 0 and 0. Without `STATE_URL` the delivery is
+reported as unverified.
 """
 
 import time

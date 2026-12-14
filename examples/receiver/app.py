@@ -13,19 +13,20 @@ still goes to WEBHOOK_URL. Replay and out-of-order POST here, then GET /state.
 Environment:
 - STRIPE_WEBHOOK_SECRET: verifies Stripe-Signature. Required for POSTs.
 - STATE_TOKEN: if set, GET /state requires Authorization: Bearer <token>.
-- RECEIVER_DEDUP: 1 (default) ignores a repeated event id. 0 applies every
-  delivery, including a repeat of the same status. That is the lab switch for
-  a buggy app.
+- RECEIVER_DEDUP: 1 (default) ignores a repeated event id. 0 applies the
+  business effect on every delivery, including a second `succeeded` that
+  leaves `status` unchanged. That is the lab switch for a buggy app.
 
 `deliveries` counts every accepted POST for that ref, including duplicates.
-`applied` increases by 1 only when `status` changes. A newer event with the
-same status does not increment it. With dedup off, every delivery increments
-`applied`.
+`applied` counts business-effect applications, not status transitions. A
+second fulfillment of an already-`succeeded` payment increments it. With
+dedup on, a repeated event id does not apply the effect again, and a newer
+event whose status is already stored does not either.
 
 Status follows event order, not arrival order. The key is `(created, type rank)`.
 `payment_intent.succeeded` ranks above `payment_intent.created` when `created`
 is equal. An older event that arrives after a newer one does not change `status`
-and does not increment `applied`.
+and does not apply the effect again.
 """
 
 import hmac
@@ -42,6 +43,29 @@ _TYPE_RANK = {
     "payment_intent.created": 1,
     "payment_intent.succeeded": 2,
 }
+
+
+def business_effect_applied(
+    *,
+    dedup: bool,
+    stored_status: str,
+    status: str,
+    stored_order: tuple[int, int],
+    order: tuple[int, int],
+) -> bool:
+    """Whether this delivery applied the payment's business effect.
+
+    `applied` counts these applications. It is not a count of status
+    transitions. Dedup off applies the effect on every delivery, including a
+    second `succeeded` that leaves `status` unchanged. Dedup on does not
+    apply it for a stale event or for a newer event whose status is already
+    stored. The caller skips a repeated event id before this runs.
+    """
+    if not dedup:
+        return True
+    if order < stored_order:
+        return False
+    return stored_status != status
 
 
 @dataclass
@@ -84,19 +108,17 @@ class MemoryStore:
             if self._dedup and event_id in self._seen:
                 return current
             self._seen.add(event_id)
-            if not self._dedup:
+            if business_effect_applied(
+                dedup=self._dedup,
+                stored_status=current.status,
+                status=status,
+                stored_order=current.order,
+                order=order,
+            ):
                 current.applied += 1
-                if order >= current.order:
-                    current.status = status
-                    current.order = order
                 current.updated_at = now
-                return current
-            if order >= current.order and current.status != status:
+            if order >= current.order:
                 current.status = status
-                current.order = order
-                current.applied += 1
-                current.updated_at = now
-            elif order >= current.order:
                 current.order = order
             return current
 

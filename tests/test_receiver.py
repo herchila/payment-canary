@@ -11,7 +11,7 @@ from payment_canary.checks.base import CheckFailure
 from payment_canary.events import build_payment_intent_event
 from payment_canary.state import PaymentState, require_idempotent_replay
 from payment_canary.webhooks import sign_webhook_payload
-from receiver.app import create_app, create_app_from_env
+from receiver.app import business_effect_applied, create_app, create_app_from_env
 
 pytestmark = pytest.mark.lab
 
@@ -168,8 +168,9 @@ def test_state_requires_the_bearer_token_when_configured(monkeypatch: pytest.Mon
 def test_replay_of_an_already_delivered_event_is_ok() -> None:
     """Verify the lab receiver, not a real app.
 
-    The event is delivered once before the two replay posts. Dedup keeps
-    applied at 1, so the replay is ok.
+    The event is delivered once before the two replay posts. Dedup does not
+    apply the succeeded effect again, so deliveries increase and applied stays.
+    The replay check passes.
     """
     client = _client()
     payload = build_payment_intent_event(
@@ -181,8 +182,16 @@ def test_replay_of_an_already_delivered_event_is_ok() -> None:
     )
     assert _post(client, payload).status_code == 200
     before = client.get("/state", params={"provider": "stripe", "ref": "pi_once"}).json()
+    assert before["status"] == "succeeded"
     assert before["deliveries"] == 1
     assert before["applied"] == 1
+    assert not business_effect_applied(
+        dedup=True,
+        stored_status="succeeded",
+        status="succeeded",
+        stored_order=(100, 2),
+        order=(100, 2),
+    )
     assert _post(client, payload).status_code == 200
     assert _post(client, payload).status_code == 200
     after = client.get("/state", params={"provider": "stripe", "ref": "pi_once"}).json()
@@ -209,15 +218,69 @@ def test_replay_of_an_already_delivered_event_fails_when_dedup_is_off(
     )
     assert _post(client, payload).status_code == 200
     before = client.get("/state", params={"provider": "stripe", "ref": "pi_once"}).json()
+    assert before["status"] == "succeeded"
+    assert before["applied"] == 1
     assert _post(client, payload).status_code == 200
     assert _post(client, payload).status_code == 200
     after = client.get("/state", params={"provider": "stripe", "ref": "pi_once"}).json()
+    assert after["status"] == "succeeded"
+    assert after["applied"] - before["applied"] >= 2
     with pytest.raises(CheckFailure, match="applied increased by 2"):
         require_idempotent_replay(_state(before), _state(after))
 
 
-def test_same_status_does_not_increment_applied() -> None:
-    """Verify the lab receiver, not a real app. The same status is not an apply."""
+def test_same_status_succeeded_replay_fails_when_dedup_is_off(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify the lab receiver, not a real app.
+
+    The payment is already `succeeded`. Dedup off applies that effect again
+    on the same webhook. `status` stays `succeeded` and `applied` increases.
+    Across the two replay posts the check fails. A counter that moves only
+    when `status` changes would leave `applied` at 1 and the check would pass.
+    """
+    monkeypatch.setenv("STRIPE_WEBHOOK_SECRET", SECRET)
+    monkeypatch.setenv("STATE_TOKEN", "")
+    monkeypatch.setenv("RECEIVER_DEDUP", "0")
+    client = TestClient(create_app_from_env())
+    payload = build_payment_intent_event(
+        event_id="evt_same",
+        event_type="payment_intent.succeeded",
+        payment_intent_id="pi_same_bug",
+        status="succeeded",
+        created=100,
+    )
+    assert _post(client, payload).status_code == 200
+    stored = client.get("/state", params={"provider": "stripe", "ref": "pi_same_bug"}).json()
+    assert stored["status"] == "succeeded"
+    assert stored["applied"] == 1
+    assert business_effect_applied(
+        dedup=False,
+        stored_status="succeeded",
+        status="succeeded",
+        stored_order=(100, 2),
+        order=(100, 2),
+    )
+    before = stored
+    assert _post(client, payload).status_code == 200
+    mid = client.get("/state", params={"provider": "stripe", "ref": "pi_same_bug"}).json()
+    assert mid["status"] == "succeeded"
+    assert mid["applied"] == before["applied"] + 1
+    assert _post(client, payload).status_code == 200
+    after = client.get("/state", params={"provider": "stripe", "ref": "pi_same_bug"}).json()
+    assert after["status"] == "succeeded"
+    assert after["deliveries"] == before["deliveries"] + 2
+    assert after["applied"] >= before["applied"] + 2
+    with pytest.raises(CheckFailure, match="applied increased by 2"):
+        require_idempotent_replay(_state(before), _state(after))
+
+
+def test_newer_succeeded_event_does_not_apply_again_when_dedup_is_on() -> None:
+    """Verify the lab receiver, not a real app.
+
+    A newer event with the same status does not run the effect again when
+    dedup is on. The handler is idempotent on that outcome.
+    """
     client = _client()
     first = build_payment_intent_event(
         event_id="evt_a",
@@ -264,8 +327,12 @@ def test_lab_receiver_dedup_off_applies_every_delivery(monkeypatch: pytest.Monke
         created=100,
     )
     assert _post(client, payload).status_code == 200
+    first = client.get("/state", params={"provider": "stripe", "ref": "pi_bug"}).json()
+    assert first["status"] == "succeeded"
+    assert first["applied"] == 1
     assert _post(client, payload).status_code == 200
     body = client.get("/state", params={"provider": "stripe", "ref": "pi_bug"}).json()
+    assert body["status"] == "succeeded"
     assert body["deliveries"] == 2
     assert body["applied"] == 2
 
