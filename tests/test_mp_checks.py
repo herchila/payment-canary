@@ -44,7 +44,7 @@ def test_roundtrip_creates_a_processed_order() -> None:
     assert len(order_calls) == 1
     body = json.loads(order_calls[0].request.content)
     payment = body["transactions"]["payments"][0]
-    assert body["total_amount"] == "1.00" == payment["amount"]
+    assert body["total_amount"] == "50.00" == payment["amount"]
     assert len(search_calls) == 1
     assert search_calls[0].request.url.params["sort"] == "date_created"
     assert search_calls[0].request.url.params["criteria"] == "desc"
@@ -168,6 +168,31 @@ def test_roundtrip_fails_when_search_live_mode_is_true_without_a_confirmed_test_
     assert "live_mode true" in result.stdout
     assert "not confirmed as test_user" in result.stdout
     assert TEST_TOKEN not in result.output
+
+
+def test_roundtrip_fails_when_the_order_rejects_the_amount() -> None:
+    with respx.mock:
+        _install_roundtrip(order_error="invalid_transaction_amount")
+        result = runner.invoke(app, ["mp", "roundtrip"], env=_env())
+        searches = [call for call in respx.calls if call.request.url.path == "/v1/payments/search"]
+
+    assert result.exit_code == 1
+    assert "PAYMENT_CANARY_MP_AMOUNT" in result.stdout
+    assert "invalid_transaction_amount" in result.stdout
+    assert searches == []
+    assert TEST_TOKEN not in result.output
+
+
+def test_roundtrip_sends_the_default_mp_amount() -> None:
+    with respx.mock:
+        _install_roundtrip()
+        result = runner.invoke(app, ["mp", "roundtrip"], env=_env())
+        order = [call for call in respx.calls if call.request.url.path == "/v1/orders"][0]
+        body = json.loads(order.request.content)
+
+    assert result.exit_code == 0, result.output
+    assert body["total_amount"] == "50.00"
+    assert body["transactions"]["payments"][0]["amount"] == "50.00"
 
 
 def test_roundtrip_sends_mp_amount_in_major_units() -> None:
@@ -428,12 +453,15 @@ def _install_roundtrip(
     search_id: int | str | None = None,
     search_live_mode: bool | None = None,
     search_results: list[dict] | None = None,
+    order_error: str | None = None,
 ) -> None:
     respx.post(f"{API}/v1/card_tokens").mock(
         return_value=httpx.Response(201, json={"id": "card-token"})
     )
 
     def order(request: httpx.Request) -> httpx.Response:
+        if order_error:
+            return httpx.Response(400, json={"error": order_error})
         body = json.loads(request.content)
         return httpx.Response(
             201,

@@ -7,7 +7,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 DEFAULT_AMOUNT = 50
-DEFAULT_MP_AMOUNT = 1
+DEFAULT_MP_AMOUNT = 50
 DEFAULT_CURRENCY = "usd"
 DEFAULT_TIMEOUT_SECONDS = 60.0
 DEFAULT_POLL_INTERVAL_SECONDS = 2.0

@@ -8,7 +8,7 @@ Python 3.12 and [uv](https://docs.astral.sh/uv/).
 | --- | --- | --- |
 | `STRIPE_API_KEY` | — | Test key. Required to create Stripe payments. |
 | `PAYMENT_CANARY_AMOUNT` | `50` | Integer from 1 to 2000. Minor units for Stripe only (`50` is $0.50 when the currency is `usd`). |
-| `PAYMENT_CANARY_MP_AMOUNT` | `1` | Integer from 1 to 2000. Major units of the Mercado Pago account currency. Sent as `"1.00"` on the order `total_amount` and payment `amount`. Independent of `PAYMENT_CANARY_AMOUNT`. Set `50` to charge `"50.00"`, which is what older releases did when `PAYMENT_CANARY_AMOUNT` was `50`. |
+| `PAYMENT_CANARY_MP_AMOUNT` | `50` | Integer from 1 to 2000. Major units of the Mercado Pago account currency, sent as `"50.00"` on the order. Independent of `PAYMENT_CANARY_AMOUNT`. The minimum accepted depends on the account and currency. On the 2026-12-14 sandbox run, `1` was rejected (`invalid_transaction_amount`) and `5`, `10`, and `50` ARS were accepted. |
 | `PAYMENT_CANARY_CURRENCY` | `usd` | 3-letter ISO 4217 code for Stripe, lowercase. Mercado Pago uses the currency of the access token's account. |
 | `PAYMENT_CANARY_TIMEOUT_SECONDS` | `60` | Maximum time to poll for the Stripe event and for `pending_webhooks`. |
 | `PAYMENT_CANARY_POLL_INTERVAL_SECONDS` | `2` | Delay between Stripe polls. |

@@ -1,8 +1,10 @@
 """Create one approved Mercado Pago test order via `POST /v1/orders`.
 
 `POST /v1/payments` returns 401 for Checkout Pro test tokens. The amount is
-`PAYMENT_CANARY_MP_AMOUNT` in major units (default `"1.00"`), not the Stripe
-minor-unit amount. Cardholder `APRO`. `TEST-` is legacy. `APP_USR-` requires
+`PAYMENT_CANARY_MP_AMOUNT` in major units (default `"50.00"`), not the Stripe
+minor-unit amount. The minimum Mercado Pago accepts depends on the account
+and currency. On the 2026-12-14 sandbox run, `1` was rejected and `5`, `10`,
+and `50` ARS were accepted. Cardholder `APRO`. `TEST-` is legacy. `APP_USR-` requires
 `GET /users/me` tag `test_user` before any POST. Card-token and order requests
 send `X-Idempotency-Key`. The Orders transaction id (`PAY01...`) is not the
 webhook id. After the order is processed, `GET /v1/payments/search` resolves
@@ -177,6 +179,12 @@ class MercadoPagoRoundtripCheck:
                 },
             },
         )
+        if _rejected_amount(response):
+            raise CheckFailure(
+                "Mercado Pago order returned HTTP 400: invalid_transaction_amount. "
+                "PAYMENT_CANARY_MP_AMOUNT was not accepted. "
+                "The minimum depends on the account and currency."
+            )
         return require_json_object(
             response,
             what="order",
@@ -221,6 +229,16 @@ class MercadoPagoRoundtripCheck:
             remaining = deadline - self._clock.monotonic()
             self._clock.sleep(min(backoff, remaining))
             backoff = min(backoff * 2, 2.0)
+
+
+def _rejected_amount(response: httpx.Response) -> bool:
+    if response.status_code != 400:
+        return False
+    try:
+        body = response.json()
+    except ValueError:
+        return False
+    return isinstance(body, dict) and body.get("error") == "invalid_transaction_amount"
 
 
 def _require_processed_order(

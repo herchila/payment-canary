@@ -77,11 +77,12 @@ inputs:
   mp-amount:
     description: >
       Mercado Pago order amount in major units of the account currency
-      (PAYMENT_CANARY_MP_AMOUNT). Integer from 1 to 2000. Default 1, sent
-      as "1.00". Independent of amount. Set 50 to charge "50.00", which is
-      what older releases did with amount 50.
+      (PAYMENT_CANARY_MP_AMOUNT). Integer from 1 to 2000. Default 50, sent
+      as "50.00". Independent of amount (Stripe minor units). The minimum
+      accepted depends on the account and currency. On a 2026-12-14 sandbox
+      run, 1 was rejected and 5, 10, and 50 ARS were accepted.
     required: false
-    default: "1"
+    default: "50"
   currency:
     description: >
       Stripe currency, 3-letter ISO code (PAYMENT_CANARY_CURRENCY).
