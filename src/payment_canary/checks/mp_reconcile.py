@@ -2,7 +2,7 @@
 
 Search uses `range=date_created`. Each payment's `external_reference` is loaded
 with `GET {STATE_URL}?provider=mercadopago&ref=<external_reference>`. A missing
-record (`count` 0 or a non-2xx response) or a `status` that differs from the
+record (`applied` 0 or a non-2xx response) or a `status` that differs from the
 payment fails the check. Payments with `live_mode` true fail closed. Without
 `STATE_URL` the check is skipped and does not call Mercado Pago.
 """
@@ -13,7 +13,7 @@ from datetime import UTC, datetime, timedelta
 
 import httpx
 
-from payment_canary.checks.base import CheckFailure
+from payment_canary.checks.base import CheckFailure, CheckUnverified
 from payment_canary.clock import Clock, SystemClock
 from payment_canary.config import Settings
 from payment_canary.models import CheckResult
@@ -167,12 +167,12 @@ class MercadoPagoReconcileCheck:
                     ref=reference,
                     token=self._settings.webhook.state_token,
                 )
-            except CheckFailure as exc:
+            except (CheckFailure, CheckUnverified) as exc:
                 problems.append(f"external_reference {reference} is missing: {exc}")
                 continue
-            if state.count == 0:
+            if state.applied == 0:
                 problems.append(
-                    f"external_reference {reference} is missing from STATE_URL (count 0)."
+                    f"external_reference {reference} is missing from STATE_URL (applied 0)."
                 )
                 continue
             if state.status != status:

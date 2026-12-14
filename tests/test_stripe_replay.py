@@ -42,10 +42,23 @@ def _settings(**overrides: str) -> Settings:
 
 
 def test_replay_signs_the_roundtrip_event_and_accepts_count_one() -> None:
+    reads = {"n": 0}
+
     def _state(request: httpx.Request) -> httpx.Response:
         assert request.url.params["provider"] == "stripe"
         assert request.url.params["ref"] == "pi_test_123"
-        return httpx.Response(200, json={"status": "succeeded", "count": 1})
+        reads["n"] += 1
+        if reads["n"] == 1:
+            return httpx.Response(404)
+        return httpx.Response(
+            200,
+            json={
+                "status": "succeeded",
+                "deliveries": 2,
+                "applied": 1,
+                "updated_at": "2026-12-03T18:00:00Z",
+            },
+        )
 
     with respx.mock:
         install()
@@ -60,7 +73,7 @@ def test_replay_signs_the_roundtrip_event_and_accepts_count_one() -> None:
         creates = [call for call in respx.calls if call.request.url.path == "/v1/payment_intents"]
 
     assert result.ok is True
-    assert "count is 1" in result.detail
+    assert "applied increased by 1" in result.detail
     assert SECRET not in result.detail
     assert "v1=" not in result.detail
     assert len(posts) == 2
@@ -132,9 +145,19 @@ def test_replay_fails_when_the_payment_was_recorded_twice() -> None:
     with respx.mock:
         catalog = RunCatalog(event_payload=_sample_payload())
         respx.post(WEBHOOK_URL).mock(return_value=httpx.Response(200))
-        respx.get(STATE_URL).mock(
-            return_value=httpx.Response(200, json={"status": "succeeded", "count": 2})
-        )
+        responses = [
+            httpx.Response(404),
+            httpx.Response(
+                200,
+                json={
+                    "status": "succeeded",
+                    "deliveries": 2,
+                    "applied": 2,
+                    "updated_at": "2026-12-03T18:00:00Z",
+                },
+            ),
+        ]
+        respx.get(STATE_URL).mock(side_effect=lambda _request: responses.pop(0))
         result = StripeReplayCheck(
             _settings(STATE_URL=STATE_URL),
             catalog=catalog,
@@ -142,8 +165,7 @@ def test_replay_fails_when_the_payment_was_recorded_twice() -> None:
             now=_now,
         ).run()
     assert result.ok is False
-    assert "2 times" in result.detail
-    assert "exactly 1" in result.detail
+    assert "applied increased by 2" in result.detail
 
 
 def test_replay_posts_to_replay_webhook_url_when_it_is_set() -> None:

@@ -4,7 +4,7 @@
 
 [`.github/workflows/payment-canary.yml`](../.github/workflows/payment-canary.yml) is a demo. It runs on `workflow_dispatch` only. The `canary` job uses GitHub Environment **`sandbox`**, so `STRIPE_API_KEY`, `STRIPE_WEBHOOK_SECRET`, and `WEBHOOK_URL` must be configured on that environment. Optional secrets on the same environment include `STATE_TOKEN`, `SLACK_WEBHOOK_URL`, and the Mercado Pago secrets.
 
-That workflow starts [`examples/receiver`](../examples/receiver/app.py) on `127.0.0.1:8765` through [`.github/actions/start-receiver`](../.github/actions/start-receiver/action.yml) and points `REPLAY_WEBHOOK_URL` and `STATE_URL` at it. The receiver is a reference implementation. It is not for production. The round trip still uses the public `WEBHOOK_URL`, because Stripe has to reach that host. Replay posts the round-trip event to the local receiver twice, so `count` stays 1. Out-of-order posts there too and reads the final status. No extra secret is required. If `STATE_TOKEN` is set on `sandbox`, the receiver and the canary both use it. `STATE_URL` from the environment is not used by this workflow. If the job does not succeed, [`.github/actions/receiver-log`](../.github/actions/receiver-log/action.yml) prints the receiver log without the webhook secret.
+That workflow starts [`examples/receiver`](../examples/receiver/app.py) on `127.0.0.1:8765` through [`.github/actions/start-receiver`](../.github/actions/start-receiver/action.yml) and points `REPLAY_WEBHOOK_URL` and `STATE_URL` at it. The receiver is a reference implementation. It is not for production. The round trip still uses the public `WEBHOOK_URL`, because Stripe has to reach that host. Replay posts the round-trip event to the local receiver twice. On a fresh ref that is deliveries +2 and applied +1, which is ok. Out-of-order posts there too and reads the final status. No extra secret is required. If `STATE_TOKEN` is set on `sandbox`, the receiver and the canary both use it. `STATE_URL` from the environment is not used by this workflow. If the job does not succeed, [`.github/actions/receiver-log`](../.github/actions/receiver-log/action.yml) prints the receiver log without the webhook secret.
 
 Do not copy this workflow into an application. The real path is your webhook URL and your `STATE_URL`: [guide-real-app-mercadopago.md](guide-real-app-mercadopago.md) and [`examples/consumer-workflow.yml`](../examples/consumer-workflow.yml).
 
@@ -16,9 +16,10 @@ Do not copy this workflow into an application. The real path is your webhook URL
 | --- | --- |
 | `check` | `ruff check`, `ruff format --check`, and `pytest`. |
 | `check-actionlint` | shellcheck 0.12.0 and actionlint 1.7.12 on every workflow under `.github/workflows/` and `examples/workflows/`. |
-| `check-smoke` | Starts the lab receiver, runs the composite action with `command: self-test` and a dummy `whsec_` value, and asserts `stripe.replay` and `stripe.out_of_order` are `ok`. |
+| `check-smoke` | Starts the lab receiver, runs the composite action with `command: self-test` and a dummy `whsec_` value, and asserts `stripe.replay` and `stripe.out_of_order` are `ok`. Self-test delivers the replay event once before the check, so the ok result is an already-applied event. |
+| `check-smoke-dedup-off` | Starts the same receiver with `RECEIVER_DEDUP=0`. Self-test delivers the event once, then the replay applies it twice more, and the job asserts `stripe.replay` fails because applied increased by 2. That failure is the expected result. On failure it prints the receiver log. |
 
-`check-smoke` does not use GitHub secrets and does not call Stripe, so it does not cover the round trip, failed deliveries, drift, or Mercado Pago.
+`check-smoke` does not use GitHub secrets and does not call Stripe, so it does not cover the round trip, failed deliveries, drift, or Mercado Pago. Mercado Pago verdicts are unit-tested with mocks only. A real-app run has not happened.
 
 `examples/consumer-workflow.yml` is included in that actionlint run. actionlint 1.7.12 checks the workflow syntax and does not download actions outside its built-in popular-actions list, so the missing `v0` tag does not fail the job. A unit test checks that the file names `herchila/payment-canary@v0` and does not contain key material. The tag still has to exist before a consumer workflow can run.
 

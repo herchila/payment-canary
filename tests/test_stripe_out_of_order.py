@@ -40,7 +40,15 @@ def test_out_of_order_sends_succeeded_before_created_and_accepts_final_status() 
     with respx.mock:
         respx.post(WEBHOOK_URL).mock(return_value=httpx.Response(200))
         respx.get(STATE_URL).mock(
-            return_value=httpx.Response(200, json={"status": "succeeded", "count": 1})
+            return_value=httpx.Response(
+                200,
+                json={
+                    "status": "succeeded",
+                    "deliveries": 2,
+                    "applied": 1,
+                    "updated_at": "2026-12-03T18:00:00Z",
+                },
+            )
         )
         result = StripeOutOfOrderCheck(_settings(), clock=FakeClock(), now=_now).run()
         posts = [call for call in respx.calls if call.request.method == "POST"]
@@ -68,7 +76,12 @@ def test_out_of_order_fails_when_final_status_does_not_match() -> None:
         respx.get(STATE_URL).mock(
             return_value=httpx.Response(
                 200,
-                json={"status": "requires_payment_method", "count": 1},
+                json={
+                    "status": "requires_payment_method",
+                    "deliveries": 2,
+                    "applied": 1,
+                    "updated_at": "2026-12-03T18:00:00Z",
+                },
             )
         )
         result = StripeOutOfOrderCheck(_settings(), clock=FakeClock(), now=_now).run()

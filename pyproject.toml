@@ -45,3 +45,6 @@ known-first-party = ["payment_canary", "receiver", "tests"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = [".", "examples"]
+markers = [
+    "lab: verifies the lab receiver in examples/receiver, not a real application",
+]

@@ -48,17 +48,24 @@ Calling the action from another repo needs the floating tag `v0`. See [docs/rele
 Optional `Authorization: Bearer <STATE_TOKEN>` when `STATE_TOKEN` is set. The token is not logged. Redirects are not followed.
 
 ```json
-{"status": "succeeded", "count": 1, "event_ids": ["evt_123"], "updated_at": "2026-12-03T18:00:00Z"}
+{"status": "succeeded", "deliveries": 2, "applied": 1, "updated_at": "2026-12-03T18:00:00Z"}
 ```
 
-| Check | Result is ok when |
+`applied` increases by 1 only when `status` changes. `created` then `succeeded` makes it 2. A repeat of the same status does not increment it. Replay reads the endpoint before its two posts and again after them, and judges the difference. A 404 before the posts counts as 0 and 0. Replaying an event the app already applied is the normal case: Stripe already delivered that event, so the two posts add deliveries and applied stays put.
+
+| Replay verdict (`stripe.replay`, `mp.replay`) | When |
 | --- | --- |
-| Replay (`stripe.replay`, `mp.replay`) | `count == 1`. The same event id delivered twice must not increment `count`. |
-| `stripe.out_of_order` | `status == PAYMENT_CANARY_EXPECTED_STATUS` (default `succeeded`). |
+| `ok` | Δdeliveries >= 2, Δapplied <= 1, and applied after the replay is at least 1 |
+| `fail` | Δapplied >= 2, a counter decreased, or applied is still 0 after the two deliveries |
+| `unverified` | Δdeliveries < 2, unless Δapplied >= 2 (that is `fail`). Also a before or after body that is unreadable or v1 |
 
-Stripe `ref` is the PaymentIntent id (`pi_...`). Mercado Pago `ref` is the payment `external_reference` (`payment-canary-<hex>`), not the Mercado Pago payment id. Without `STATE_URL`, replay is `unverified` and out-of-order is `skipped`.
+This does not detect an app that re-applies an old event exactly once. That replay increases applied by 1, which is also what a first apply looks like, so the check stays ok.
 
-Field rules, Mercado Pago reconcile, and a database sketch: [docs/state-endpoint.md](docs/state-endpoint.md).
+`stripe.out_of_order` is ok when `status == PAYMENT_CANARY_EXPECTED_STATUS` (default `succeeded`). It reads this v2 object once and does not compare `deliveries` or `applied`. A body it cannot parse is `unverified`.
+
+Stripe `ref` is the PaymentIntent id (`pi_...`). Mercado Pago `ref` is the payment `external_reference` (`payment-canary-<hex>`), not the Mercado Pago payment id. Mercado Pago replay verdicts in this repository are unit-tested with mocks only. A real-app run has not happened. Without `STATE_URL`, replay is `unverified` and out-of-order is `skipped`.
+
+Contract v2 removed `count` and `event_ids`. Field rules and a short migration note: [docs/state-endpoint.md](docs/state-endpoint.md).
 
 ## Statuses
 
@@ -67,7 +74,7 @@ Field rules, Mercado Pago reconcile, and a database sketch: [docs/state-endpoint
 | `ok` | The check finished and the assertion held. |
 | `fail` | The assertion did not hold, or that check's configuration was rejected. The process exits non-zero. |
 | `skipped` | A required optional input was absent, so the check did not call the provider. |
-| `unverified` | Both webhook responses were 2xx, and `STATE_URL` was unset, so idempotency was not checked. This is not `ok`. |
+| `unverified` | Idempotency was not checked: `STATE_URL` was unset, deliveries increased by less than 2, or a before or after body was unreadable or v1. This is not `ok`. |
 
 `skipped` and `unverified` are reported and do not by themselves change the exit code.
 
