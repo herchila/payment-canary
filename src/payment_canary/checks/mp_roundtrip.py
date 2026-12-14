@@ -1,9 +1,10 @@
-"""Create one approved Mercado Pago test payment.
+"""Create one approved Mercado Pago test order via `POST /v1/orders`.
 
-The cardholder name `APRO` and the card number are Mercado Pago's published
-test-card values for an approved result. The call is refused unless
-`MP_ACCESS_TOKEN` starts with `TEST-`. An `X-Idempotency-Key` is sent on the
-card-token and payment requests. `live_mode: true` fails the check.
+`POST /v1/payments` returns 401 for Checkout Pro test tokens. The amount is the
+account currency (ARS on the 2026-12-14 sandbox run). Cardholder `APRO`.
+`TEST-` is legacy. `APP_USR-` requires `GET /users/me` tag `test_user` before
+any POST. Card-token and order requests send `X-Idempotency-Key`.
+`live_mode: true` fails unless that call confirmed `test_user`.
 """
 
 import uuid
@@ -61,20 +62,23 @@ class MercadoPagoRoundtripCheck:
 
     def _execute(self) -> str:
         self._catalog.mp_roundtrip_attempted = True
+        timeout = self._settings.stripe.http_timeout_seconds
         try:
-            token = validate_mp_access_token(
-                self._settings.mp.access_token,
-                creates_payment=True,
-            )
+            with open_mp_client(timeout) as client:
+                access = validate_mp_access_token(
+                    self._settings.mp.access_token,
+                    creates_payment=True,
+                    client=client,
+                )
         except MpCredentialError as exc:
             raise CheckFailure(str(exc)) from exc
+        token = access.token
         external_reference = f"payment-canary-{uuid.uuid4().hex}"
-        timeout = self._settings.stripe.http_timeout_seconds
         secrets = (token, _TEST_CARD_NUMBER, _TEST_SECURITY_CODE)
         try:
             with open_mp_client(timeout) as client:
                 card_token = self._card_token(client, token, secrets)
-                payment = self._payment(
+                order = self._order(
                     client,
                     token,
                     secrets,
@@ -85,31 +89,30 @@ class MercadoPagoRoundtripCheck:
             raise CheckFailure(
                 "Mercado Pago request failed: " + public_mp_error(exc, *secrets)
             ) from exc
+        payment = _payment(order)
         payment_id = payment.get("id")
-        status = payment.get("status")
-        live_mode = payment.get("live_mode")
         if not isinstance(payment_id, int | str) or str(payment_id).strip() == "":
             raise CheckFailure("Mercado Pago did not return a payment id.")
         payment_id_text = str(payment_id).strip()
-        if live_mode is True:
+        live_mode = order.get("live_mode") is True or payment.get("live_mode") is True
+        if live_mode and not access.confirmed_test_user:
             raise CheckFailure(
                 f"Payment {payment_id_text} was created with live_mode true. "
-                "Refusing to treat it as a test payment."
+                "Refusing to treat it as a test payment. "
+                "The account was not confirmed as test_user."
             )
-        if status != "approved":
-            detail = payment.get("status_detail")
-            extra = f" ({detail})" if isinstance(detail, str) and detail else ""
+        if not _accredited(order) or not _accredited(payment):
             raise CheckFailure(
-                f"Payment {payment_id_text} status is {status!s}{extra}; expected approved."
+                f"Payment {payment_id_text} status is {payment.get('status')!s} "
+                f"({payment.get('status_detail')!s}); expected processed (accredited)."
             )
-        returned_ref = payment.get("external_reference")
-        if returned_ref != external_reference:
+        if order.get("external_reference") != external_reference:
             raise CheckFailure("Mercado Pago did not echo the external_reference.")
         self._catalog.mp_payment_id = payment_id_text
         self._catalog.mp_external_reference = external_reference
         return (
             f"Created payment {payment_id_text} with external_reference {external_reference}; "
-            "status approved."
+            "status processed."
         )
 
     def _card_token(self, client: httpx.Client, token: str, secrets: tuple[str, ...]) -> str:
@@ -138,7 +141,7 @@ class MercadoPagoRoundtripCheck:
             raise CheckFailure("Mercado Pago did not return a card token id.")
         return card_token
 
-    def _payment(
+    def _order(
         self,
         client: httpx.Client,
         token: str,
@@ -147,25 +150,50 @@ class MercadoPagoRoundtripCheck:
         card_token: str,
         external_reference: str,
     ) -> dict:
+        amount = f"{self._settings.stripe.amount}.00"
         response = client.post(
-            "/v1/payments",
+            "/v1/orders",
             headers=_headers(token),
             json={
-                "transaction_amount": self._settings.stripe.amount,
-                "token": card_token,
+                "type": "online",
+                "processing_mode": "automatic",
+                "capture_mode": "automatic",
+                "total_amount": amount,
                 "description": "payment-canary",
-                "installments": 1,
-                "payment_method_id": _TEST_PAYMENT_METHOD,
-                "binary_mode": True,
                 "external_reference": external_reference,
                 "payer": {"email": _TEST_PAYER_EMAIL},
+                "transactions": {
+                    "payments": [
+                        {
+                            "amount": amount,
+                            "payment_method": {
+                                "id": _TEST_PAYMENT_METHOD,
+                                "type": "credit_card",
+                                "token": card_token,
+                                "installments": 1,
+                            },
+                        }
+                    ]
+                },
             },
         )
         return require_json_object(
             response,
-            what="payment",
+            what="order",
             secrets=(*secrets, card_token),
         )
+
+
+def _payment(order: dict) -> dict:
+    transactions = order.get("transactions")
+    payments = transactions.get("payments") if isinstance(transactions, dict) else None
+    if not isinstance(payments, list) or not payments or not isinstance(payments[0], dict):
+        raise CheckFailure("Mercado Pago order did not return a payment.")
+    return payments[0]
+
+
+def _accredited(body: dict) -> bool:
+    return body.get("status") == "processed" and body.get("status_detail") == "accredited"
 
 
 def _headers(token: str) -> dict[str, str]:

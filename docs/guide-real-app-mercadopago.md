@@ -13,7 +13,7 @@ Set these as repository secrets, or on a staging GitHub Environment. Values are 
 | `STRIPE_API_KEY` | Always for the action | Stripe test key (`sk_test_` or `rk_test_`). `run` always executes the Stripe checks, including when you are here for Mercado Pago. |
 | `STRIPE_WEBHOOK_SECRET` | Stripe replay | Signing secret of the endpoint in `WEBHOOK_URL`. |
 | `WEBHOOK_URL` | Stripe round trip and drift | Public `https` URL of your Stripe webhook. |
-| `MP_ACCESS_TOKEN` | Mercado Pago | Access token that starts with `TEST-`. An `APP_USR-` token is refused before a payment is created. See [credentials](credentials.md). |
+| `MP_ACCESS_TOKEN` | Mercado Pago | `TEST-` (legacy) or `APP_USR-` only when `GET /users/me` tags include `test_user`. Any other `APP_USR-` is refused before a payment is created. See [credentials](credentials.md). |
 | `MP_WEBHOOK_SECRET` | `mp replay` | Webhook secret from the Mercado Pago application. |
 | `MP_WEBHOOK_URL` | `mp replay` | Public `https` URL of your Mercado Pago webhook. |
 | `STATE_URL` | A verified result | Your read-only state endpoint. |
@@ -51,9 +51,9 @@ Authorization: Bearer <STATE_TOKEN>
 | `applied` | Times the handler applied the payment's business effect. A second fulfillment of an already-`succeeded` or already-`approved` payment increments it even though `status` does not change. An idempotent handler that skips the duplicate does not. `created` then `succeeded` is 2 when both effects ran. |
 | `updated_at` | ISO-8601 time of the last change. The canary requires a non-empty string and does not compare it. A missing value is `unverified`. |
 
-Replay reads this endpoint before its two posts and again after them. A 404 on the before read counts as 0 and 0. The check is ok when deliveries increased by at least 2, applied increased by at most 1, and applied afterwards is at least 1. Replaying an event the app already applied (Δapplied 0) is ok. Δapplied of 2 or more fails. Applied still 0 after two deliveries fails. A counter that decreases fails. Δdeliveries below 2 is `unverified`, unless Δapplied is 2 or more, which fails. A v1 or unreadable body, before or after, is `unverified`. An error on the before read fails the check and sends no POST. Mercado Pago verdicts in this repository are unit-tested with mocks only. A real-app run has not happened.
+Replay reads this endpoint before its two posts and again after them. A 404 on the before read counts as 0 and 0. The check is ok when deliveries increased by at least 2, applied increased by at most 1, and applied afterwards is at least 1. Replaying an event the app already applied (Δapplied 0) is ok. Δapplied of 2 or more fails. Applied still 0 after two deliveries fails. A counter that decreases fails. Δdeliveries below 2 is `unverified`, unless Δapplied is 2 or more, which fails. A v1 or unreadable body, before or after, is `unverified`. An error on the before read fails the check and sends no POST. Mercado Pago verdicts are unit-tested with mocks. On 2026-12-14 a local run against a real app, using Mercado Pago sandbox credentials, had `mp replay` ok on a healthy app and fail when the app applied the same payment twice. The webhook was delivered by the canary's signed POST, not by Mercado Pago. The app counted `applied` in its canary recorder, not in order fulfillment (unverified).
 
-Record the notification id in the same transaction as the status update. Do not trust the notification body for the status: read the payment from the API. If that payment has `live_mode` true, do not store it while this endpoint is enabled.
+Record the notification id in the same transaction as the status update. Do not trust the notification body for the status: read the payment from the API. A confirmed test user can return `live_mode` true. Do not store `live_mode` true unless that account was confirmed as `test_user`.
 
 Stripe uses the same endpoint with `provider=stripe` and `ref` set to the PaymentIntent id. Out-of-order is ok only when `status` equals `PAYMENT_CANARY_EXPECTED_STATUS` (default `succeeded`).
 

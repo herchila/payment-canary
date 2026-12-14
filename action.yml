@@ -4,7 +4,8 @@ description: >
   uses: herchila/payment-canary@v0
   The only required input is a Stripe test key. Mercado Pago checks run only
   when mp-access-token is set. Anything that creates a payment must use a
-  Stripe test key and, for Mercado Pago, a TEST- token.
+  Stripe test key and, for Mercado Pago, a TEST- token or an APP_USR-
+  token whose /users/me tags include test_user.
 
 inputs:
   stripe-api-key:
@@ -70,7 +71,8 @@ inputs:
     description: >
       Charge amount (PAYMENT_CANARY_AMOUNT). Integer from 1 to 2000.
       Stripe minor units (50 is $0.50 when currency is usd). Mercado Pago
-      receives the same integer as transaction_amount in major units.
+      receives the same integer as the order total_amount in major units
+      (50 is "50.00" of the account currency).
     required: false
     default: "50"
   currency:
@@ -119,7 +121,8 @@ inputs:
   mp-access-token:
     description: >
       Mercado Pago access token (MP_ACCESS_TOKEN). Leave empty to run Stripe
-      only. A payment is created only when the value starts with TEST-.
+      only. A payment is created for a TEST- token, or for an APP_USR- token
+      only after GET /users/me reports the test_user tag.
     required: false
     default: ""
   mp-webhook-secret:
