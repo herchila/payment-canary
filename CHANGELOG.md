@@ -21,7 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- The README leads with Stripe: the checks, `rk_test_` then `sk_test_`, the custom-permission list, a webhook subscribed only to `payment_intent.succeeded`, the env vars, a quick start, `STATE_URL`, and the disposable-app guide. Mercado Pago in the README is one link. The previous README detail is in `docs/mercadopago.md`, including that the canary signs and POSTs that webhook and Mercado Pago does not.
+- The README leads with Stripe: a CI badge, a short quick start, and the check list. Detail is in `docs/stripe.md` (keys, permissions, the `payment_intent.succeeded` webhook, env vars, pass and fail for each check, and `STATE_URL`). Mercado Pago in the README is one link. The previous README detail is in `docs/mercadopago.md`, including that the canary signs and POSTs that webhook and Mercado Pago does not.
 - `stripe-api-key` / `STRIPE_API_KEY` is required only when Stripe checks run. A `run` with `MP_ACCESS_TOKEN` set and no Stripe key runs Mercado Pago only. A Stripe run with no key fails before any provider call and does not print secret values.
 - A run rejects `sk_live_` and `rk_live_` before any check. The error names the prefix and does not include the key. `stripe roundtrip` passes `WEBHOOK_URL` through when that command is used on its own.
 - When `STATE_URL` is set and the replay URL is `WEBHOOK_URL`, `stripe.replay` waits until that endpoint shows Stripe's delivery, POSTs the event once, and fails unless `applied` is 1. `applied` 2 is a failure. A different replay URL still POSTs twice.

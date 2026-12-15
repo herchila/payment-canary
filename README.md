@@ -2,39 +2,27 @@
 
 [![ci](https://github.com/herchila/payment-canary/actions/workflows/ci.yml/badge.svg)](https://github.com/herchila/payment-canary/actions/workflows/ci.yml)
 
-payment-canary checks that an app applies one test payment once. CI does not call Stripe. The Stripe unit tests mock HTTP.
+payment-canary checks that an app applies one test payment once. CI does not call Stripe. The Stripe unit tests mock HTTP. Detail: [docs/stripe.md](docs/stripe.md).
 
 ## Stripe
 
-Prefer an `rk_test_` key (limited permissions). A run also accepts `sk_test_`. It rejects `sk_live_` and `rk_live_` before any check. The error names the prefix and does not include the key.
+Prefer an `rk_test_` key. A run also accepts `sk_test_`. It rejects `sk_live_` and `rk_live_` before any check. The error names the prefix and does not include the key. Permissions, the webhook, and what each check passes and fails: [docs/stripe.md](docs/stripe.md).
 
-On the API keys page, select Create secret key, then custom permissions. Grant only:
-
-| Resource | Permission |
-| --- | --- |
-| Payment Intents | Write |
-| Events | Read |
-| Webhook Endpoints | Read |
-
-Leave Webhook Endpoints Write unset. A full-access choice starts with `sk_test_` and can call every API.
-
-In the Dashboard, test mode, add one webhook endpoint at `WEBHOOK_URL` and subscribe it only to `payment_intent.succeeded`. Use that endpoint's `whsec_` for both the app and the canary. `stripe listen` prints a different secret.
+In the Dashboard, test mode, subscribe `WEBHOOK_URL` only to `payment_intent.succeeded`. Use that endpoint's `whsec_` on the app and the canary. `stripe listen` uses a different secret.
 
 ### Checks
 
-Unit tests mock Stripe and prove these. Names and defaults: [docs/configuration.md](docs/configuration.md).
+- `stripe roundtrip` creates and confirms a test PaymentIntent with redirects disabled.
+- `stripe replay` waits until `STATE_URL` shows Stripe's delivery, POSTs the event once, and fails unless `applied` is 1. `applied` 2 fails. A different replay URL still POSTs twice.
+- `stripe out-of-order` sends `payment_intent.succeeded` before `payment_intent.created`. It is ok only when `status` is `succeeded`. It is skipped when `STATE_URL` is empty.
+- `stripe failed-deliveries` reads failed or overdue deliveries from the last 24 hours.
+- `stripe drift` compares the endpoint `api_version` with `PAYMENT_CANARY_STRIPE_API_VERSION`.
 
-- `stripe roundtrip` creates and confirms a test PaymentIntent with redirect methods disabled.
-- `stripe replay` is the duplicate check. When `STATE_URL` is set and the replay URL is `WEBHOOK_URL`, it waits until that endpoint shows Stripe's delivery, POSTs the event once, and fails unless `applied` is 1. `applied` 2 fails. Otherwise it POSTs the event twice and fails when `applied` increases by 2 or more. The lab demo uses the second path.
-- `stripe out-of-order` POSTs `payment_intent.succeeded` and then `payment_intent.created`. It is ok only when `STATE_URL` `status` equals `PAYMENT_CANARY_EXPECTED_STATUS` (default `succeeded`). It is skipped when `STATE_URL` is empty.
-- `stripe failed-deliveries` lists failed or overdue deliveries from the last 24 hours. It only reads.
-- `stripe drift` compares the webhook endpoint `api_version` with `PAYMENT_CANARY_STRIPE_API_VERSION`. It fails when that value is empty or different. It only reads.
-
-CI does not call Stripe. A separate test-mode run against the disposable app had replay ok at `applied` 1 and a failure at `applied` 2 with `DEDUP_DISABLED=1`. `stripe.out_of_order` failed on that run because the app stored the last status. The app now keeps the latest event `created` time and does not leave `succeeded`. That rule is unit-tested and has not been rerun against Stripe. `self-test` does not call Stripe. `check-smoke` expects replay and out-of-order ok (`applied increased by 0`). `check-smoke-dedup-off` expects replay to fail because `applied` increases by 2.
+A test-mode run against the disposable app, not CI, had replay ok at `applied` 1 and a failure at `applied` 2 with `DEDUP_DISABLED=1`. Out-of-order failed on that run. The app fix is unit-tested and has not been rerun against Stripe.
 
 ### Quick start
 
-`uses: herchila/payment-canary@v0` needs the floating tag `v0`. That tag is not created yet. See [docs/release-v0.1.0.md](docs/release-v0.1.0.md). Until it exists, from a checkout of this repository: `uv sync --locked --all-groups`, then `uv run payment-canary run`.
+`uses: herchila/payment-canary@v0` needs the tag `v0`, which is not created yet. See [docs/release-v0.1.0.md](docs/release-v0.1.0.md). Until then, from a checkout: `uv sync --locked --all-groups`, then `uv run payment-canary run`.
 
 ```yaml
 name: payment-canary
@@ -57,33 +45,7 @@ jobs:
           state-token: ${{ secrets.STATE_TOKEN }}
 ```
 
-Leave `replay-webhook-url` empty so replay uses `webhook-url`. Those names are the inputs in [`action.yml`](action.yml).
-
-| Variable | Role |
-| --- | --- |
-| `STRIPE_API_KEY` | `rk_test_` or `sk_test_` |
-| `STRIPE_WEBHOOK_SECRET` | Dashboard `whsec_` for `WEBHOOK_URL` |
-| `WEBHOOK_URL` | Public URL Stripe calls |
-| `STATE_URL` | Snapshot the checks read |
-| `STATE_TOKEN` | Optional bearer. Not logged |
-| `PAYMENT_CANARY_STRIPE_API_VERSION` | Value drift expects. Drift fails when it is empty |
-| `PAYMENT_CANARY_EXPECTED_STATUS` | Out-of-order status. Default `succeeded` |
-| `PAYMENT_CANARY_AMOUNT` | Minor units. Default `50` ($0.50 when the currency is `usd`) |
-
-### STATE_URL
-
-One GET. Full rules: [docs/state-endpoint.md](docs/state-endpoint.md).
-
-```text
-GET {STATE_URL}?provider=stripe&ref=pi_...
-Authorization: Bearer <STATE_TOKEN>
-```
-
-```json
-{"status": "succeeded", "deliveries": 2, "applied": 1, "updated_at": "2026-12-03T18:00:00Z"}
-```
-
-`applied` counts business-effect applications, not status transitions. The disposable app and the tunnel are in [docs/guide-real-app-stripe.md](docs/guide-real-app-stripe.md).
+Leave `replay-webhook-url` empty so replay uses `webhook-url`. Env vars and the `STATE_URL` body: [docs/stripe.md](docs/stripe.md). The disposable app and the tunnel: [docs/guide-real-app-stripe.md](docs/guide-real-app-stripe.md).
 
 ## Mercado Pago
 
@@ -95,6 +57,7 @@ Use test keys only. Do not put a live provider secret in the workflow. A run rej
 
 ## More
 
+- [Stripe](docs/stripe.md)
 - [Configuration](docs/configuration.md)
 - [Credentials](docs/credentials.md)
 - [CI and the lab demo](docs/ci.md)
