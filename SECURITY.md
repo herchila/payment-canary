@@ -8,7 +8,7 @@ payment-canary creates test payments and sends webhook traffic at a URL you conf
 | --- | --- |
 | 0.1.x | yes |
 
-No release tag exists yet. [docs/release-v0.1.0.md](docs/release-v0.1.0.md) describes the first tag. This repository does not create that tag by itself. A breaking change to the `STATE_URL` contract or to the action inputs is a new major version, outside 0.1.x.
+Release tags `v0` and `v0.1.0` cover 0.1.x. See [docs/release-v0.1.0.md](docs/release-v0.1.0.md). A breaking change to the `STATE_URL` contract or to the action inputs is a new major version, outside 0.1.x.
 
 ## Reporting a vulnerability
 

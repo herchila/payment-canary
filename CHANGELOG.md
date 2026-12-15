@@ -5,7 +5,13 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.1.0] - Unreleased
+## [Unreleased]
+
+### Changed
+
+- README, docs, SECURITY.md, and `examples/consumer-workflow.yml`: tags `v0` and `v0.1.0` are published; removed pre-release wording about missing tags.
+
+## [0.1.0] - 2026-12-15
 
 ### Added
 
@@ -14,7 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Mercado Pago checks when `MP_ACCESS_TOKEN` is set: `mp roundtrip` (`POST /v1/orders`), `mp replay` (one signed notification, posted twice), and `mp reconcile` (payments from the last 24 hours). Creating a payment accepts `TEST-`, or `APP_USR-` only after `GET /users/me` tags contain `test_user`. (#5, #19)
 - After the order is processed, the numeric Payments id is loaded with `GET /v1/payments/search?sort=date_created&criteria=desc&external_reference=<ref>`. Empty results are retried for up to 10 seconds. Replay signs that numeric id. The Orders transaction id (`PAY01...`) is not used. (#20)
 - `PAYMENT_CANARY_MP_AMOUNT` and the action input `mp-amount`, default `50`, sent as `"50.00"` major units. `PAYMENT_CANARY_AMOUNT` stays Stripe minor units (`50` is $0.50 when the currency is `usd`). On the 2026-12-14 sandbox run, amount `1` was rejected (`invalid_transaction_amount`) and `5`, `10`, and `50` ARS were accepted. (#20)
-- Composite action used as `herchila/payment-canary@v0`. The tag is documented in `docs/release-v0.1.0.md` and is not created by this repository. The report goes to stdout and, on GitHub Actions, to the step summary. An optional Slack incoming webhook gets a short summary; the URL is not logged. Statuses are `ok`, `fail`, `skipped`, and `unverified`. `skipped` and `unverified` do not by themselves change the exit code. (#8, #14)
+- Composite action used as `herchila/payment-canary@v0` (floating) or `@v0.1.0` (pinned). Tags are documented in `docs/release-v0.1.0.md`. The report goes to stdout and, on GitHub Actions, to the step summary. An optional Slack incoming webhook gets a short summary; the URL is not logged. Statuses are `ok`, `fail`, `skipped`, and `unverified`. `skipped` and `unverified` do not by themselves change the exit code. (#8, #14)
 - Lab receiver in `examples/receiver` and CI jobs `check`, `check-actionlint`, `check-smoke`, and `check-smoke-dedup-off`. `self-test` posts one synthetic signed `succeeded` event (redirects are not followed), then replay and out-of-order, and does not call Stripe. With dedup, replay is ok (`applied` does not increase). With dedup off, replay fails because `applied` increases by 2. (#11, #13, #17)
 - On 2026-12-14, locally, against a real app with Mercado Pago sandbox: `mp roundtrip`, `mp replay`, and `mp reconcile` were ok, and replay failed when the app applied the same payment twice. The webhook was the canary's signed POST. Applied was counted in the app's canary recorder, not fulfillment.
 - Disposable Stripe app in `examples/stripe-app` (FastAPI and SQLite). It creates a test PaymentIntent, verifies `Stripe-Signature` at `/webhooks/stripe`, applies each payment once, and serves `STATE_URL` behind a bearer token compared with `hmac.compare_digest`. `DEDUP_DISABLED=1` removes dedup, so the same event is applied twice. `docs/guide-real-app-stripe.md` describes a temporary public tunnel and a secret key with custom permissions: on the API keys page, Create secret key, then custom permissions. The key starts with `rk_test_` (Payment Intents Write, Events Read, Webhook Endpoints Read; no Webhook Endpoints Write). Prefer that limited key over a full-access `sk_test_` key. A run accepts `sk_test_` and `rk_test_`. Status follows the event `created` timestamp and does not regress from `succeeded`. A stale or out-of-order delivery increments `deliveries` and does not increment `applied`. In a Stripe test-mode run against `examples/stripe-app` (not CI), replay was ok at `applied` 1 and failed at `applied` 2 with `DEDUP_DISABLED=1`, and `stripe out-of-order` was ok with `status` `succeeded`.

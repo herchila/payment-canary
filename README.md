@@ -22,7 +22,7 @@ In Stripe test mode against the disposable example app (`examples/stripe-app`), 
 
 ### Quick start
 
-`uses: herchila/payment-canary@v0` needs the tag `v0`, which is not created yet. See [docs/release-v0.1.0.md](docs/release-v0.1.0.md). Until then, from a checkout: `uv sync --locked --all-groups`, then `uv run payment-canary run`.
+In workflows use `uses: herchila/payment-canary@v0`, or pin `@v0.1.0`. See [docs/release-v0.1.0.md](docs/release-v0.1.0.md). From a checkout: `uv sync --locked --all-groups`, then `uv run payment-canary run`.
 
 ```yaml
 name: payment-canary

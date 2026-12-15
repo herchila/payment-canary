@@ -7,8 +7,8 @@
 # stripe-api-key is required for the Stripe checks in this file.
 # Omit it, and set the Mercado Pago inputs, to run Mercado Pago only.
 #
-# The floating tag v0 is created when v0.1.0 is published. See
-# docs/release-v0.1.0.md. Until that tag exists, this workflow cannot run.
+# Tags v0 and v0.1.0 are published. See docs/release-v0.1.0.md. Pin @v0.1.0
+# to freeze the release; @v0 tracks compatible 0.x updates.
 
 name: payment-canary
 
