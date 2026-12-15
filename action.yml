@@ -52,7 +52,7 @@ inputs:
       already-succeeded payment increments it. On the two-post path, ok when
       deliveries increase by at least 2, applied increases by at most 1,
       and applied afterwards is at least 1. Out-of-order is skipped when
-      this is empty. See the README contract.
+      this is empty. See docs/state-endpoint.md and the README.
     required: false
     default: ""
   state-token:
