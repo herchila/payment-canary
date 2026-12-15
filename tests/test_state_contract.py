@@ -202,7 +202,10 @@ def _body(status: str = "succeeded", *, deliveries: int = 2, applied: int = 1) -
 def test_replay_verdict_for_each_provider(
     provider: str, payload: dict, expect: str, snippet: str
 ) -> None:
-    """Mercado Pago rows are unit-tested with mocks only. No real Mercado Pago run."""
+    """Mercado Pago rows are unit-tested with mocks.
+
+    A local sandbox run on 2026-12-14 had mp roundtrip, mp replay, and mp reconcile ok.
+    """
     env = {
         "MP_ACCESS_TOKEN": "TEST-1234567890abcdef",
         "MP_WEBHOOK_URL": WEBHOOK_URL,

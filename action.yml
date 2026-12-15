@@ -69,10 +69,18 @@ inputs:
     default: ""
   amount:
     description: >
-      Charge amount (PAYMENT_CANARY_AMOUNT). Integer from 1 to 2000.
-      Stripe minor units (50 is $0.50 when currency is usd). Mercado Pago
-      receives the same integer as the order total_amount in major units
-      (50 is "50.00" of the account currency).
+      Stripe charge amount (PAYMENT_CANARY_AMOUNT). Integer from 1 to 2000.
+      Minor units (50 is $0.50 when currency is usd). Mercado Pago uses
+      mp-amount instead.
+    required: false
+    default: "50"
+  mp-amount:
+    description: >
+      Mercado Pago order amount in major units of the account currency
+      (PAYMENT_CANARY_MP_AMOUNT). Integer from 1 to 2000. Default 50, sent
+      as "50.00". Independent of amount (Stripe minor units). The minimum
+      accepted depends on the account and currency. On a 2026-12-14 sandbox
+      run, 1 was rejected and 5, 10, and 50 ARS were accepted.
     required: false
     default: "50"
   currency:
@@ -166,6 +174,7 @@ runs:
         SLACK_WEBHOOK_URL: ${{ inputs.slack-webhook-url }}
         PAYMENT_CANARY_STRIPE_API_VERSION: ${{ inputs.stripe-api-version }}
         PAYMENT_CANARY_AMOUNT: ${{ inputs.amount }}
+        PAYMENT_CANARY_MP_AMOUNT: ${{ inputs.mp-amount }}
         PAYMENT_CANARY_CURRENCY: ${{ inputs.currency }}
         PAYMENT_CANARY_TIMEOUT_SECONDS: ${{ inputs.timeout-seconds }}
         PAYMENT_CANARY_POLL_INTERVAL_SECONDS: ${{ inputs.poll-interval-seconds }}

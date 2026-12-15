@@ -7,7 +7,9 @@ import pytest
 import respx
 from typer.testing import CliRunner
 
+from payment_canary.checks.mp_roundtrip import MercadoPagoRoundtripCheck
 from payment_canary.cli import app
+from payment_canary.config import Settings
 from payment_canary.mp_signature import manifest
 from tests.stripe_fixtures import SK_TEST, install
 
@@ -27,18 +29,26 @@ def test_roundtrip_creates_a_processed_order() -> None:
         result = runner.invoke(app, ["mp", "roundtrip"], env=_env())
         order_calls = [call for call in respx.calls if call.request.url.path == "/v1/orders"]
         card_calls = [call for call in respx.calls if call.request.url.path == "/v1/card_tokens"]
+        search_calls = [
+            call for call in respx.calls if call.request.url.path == "/v1/payments/search"
+        ]
+        paths = [call.request.url.path for call in respx.calls]
 
     assert result.exit_code == 0, result.output
     assert "mp.roundtrip: ok —" in result.stdout
     assert "status processed" in result.stdout
     assert "Created payment 77 " in result.stdout
     assert TEST_TOKEN not in result.output
-    assert not any(call.request.url.path == "/v1/payments" for call in respx.calls)
-    assert not any(call.request.url.path == "/users/me" for call in respx.calls)
+    assert "/v1/payments" not in paths
+    assert "/users/me" not in paths
     assert len(order_calls) == 1
     body = json.loads(order_calls[0].request.content)
     payment = body["transactions"]["payments"][0]
     assert body["total_amount"] == "50.00" == payment["amount"]
+    assert len(search_calls) == 1
+    assert search_calls[0].request.url.params["sort"] == "date_created"
+    assert search_calls[0].request.url.params["criteria"] == "desc"
+    assert search_calls[0].request.url.params["external_reference"] == body["external_reference"]
     assert payment["payment_method"]["id"] == "visa"
     assert payment["payment_method"]["token"] == "card-token"
     assert body["external_reference"].startswith("payment-canary-")
@@ -103,8 +113,102 @@ def test_roundtrip_accepts_live_mode_true_for_a_confirmed_test_user() -> None:
 
     assert result.exit_code == 0, result.output
     assert "status processed" in result.stdout
-    assert paths == ["/users/me", "/v1/card_tokens", "/v1/orders"]
+    assert paths == ["/users/me", "/v1/card_tokens", "/v1/orders", "/v1/payments/search"]
     assert APP_TOKEN not in result.output
+
+
+def test_replay_signs_the_numeric_payment_id_not_the_order_id() -> None:
+    """Fails if search is removed: replay would sign the Orders id PAY01..."""
+    order_id = "PAY01ABCDEF123"
+    numeric_id = "195291368890"
+    with respx.mock:
+        _install_roundtrip(payment_id=order_id, search_id=int(numeric_id))
+        webhook = respx.post(WEBHOOK).mock(return_value=httpx.Response(204))
+        result = runner.invoke(app, ["mp", "replay"], env=_env())
+        notification = json.loads(webhook.calls[0].request.content)
+
+    assert result.exit_code == 0, result.output
+    assert notification["data"]["id"] == numeric_id
+    assert webhook.calls[0].request.url.params["data.id"] == numeric_id
+    assert order_id.lower() not in notification["data"]["id"]
+    assert TEST_TOKEN not in result.output
+
+
+def test_roundtrip_fails_when_payment_search_returns_no_results() -> None:
+    clock = _FastClock()
+    with respx.mock:
+        _install_roundtrip(search_results=[])
+        result = MercadoPagoRoundtripCheck(Settings.from_env(_env()), clock=clock).run()
+        searches = [call for call in respx.calls if call.request.url.path == "/v1/payments/search"]
+
+    assert result.status == "fail"
+    assert "no payment" in result.detail
+    assert len(searches) >= 2
+    assert clock.now >= 10
+    assert TEST_TOKEN not in result.detail
+
+
+def test_roundtrip_fails_when_the_searched_payment_id_is_not_numeric() -> None:
+    with respx.mock:
+        _install_roundtrip(payment_id="PAY01ORDER", search_id="PAY01SEARCH")
+        result = runner.invoke(app, ["mp", "roundtrip"], env=_env())
+
+    assert result.exit_code == 1
+    assert "non-numeric" in result.stdout
+    assert "PAY01SEARCH" in result.stdout
+    assert TEST_TOKEN not in result.output
+
+
+def test_roundtrip_fails_when_search_live_mode_is_true_without_a_confirmed_test_user() -> None:
+    with respx.mock:
+        _install_roundtrip(live_mode=False, search_live_mode=True)
+        result = runner.invoke(app, ["mp", "roundtrip"], env=_env())
+
+    assert result.exit_code == 1
+    assert "live_mode true" in result.stdout
+    assert "not confirmed as test_user" in result.stdout
+    assert TEST_TOKEN not in result.output
+
+
+def test_roundtrip_fails_when_the_order_rejects_the_amount() -> None:
+    with respx.mock:
+        _install_roundtrip(order_error="invalid_transaction_amount")
+        result = runner.invoke(app, ["mp", "roundtrip"], env=_env())
+        searches = [call for call in respx.calls if call.request.url.path == "/v1/payments/search"]
+
+    assert result.exit_code == 1
+    assert "PAYMENT_CANARY_MP_AMOUNT" in result.stdout
+    assert "invalid_transaction_amount" in result.stdout
+    assert searches == []
+    assert TEST_TOKEN not in result.output
+
+
+def test_roundtrip_sends_the_default_mp_amount() -> None:
+    with respx.mock:
+        _install_roundtrip()
+        result = runner.invoke(app, ["mp", "roundtrip"], env=_env())
+        order = [call for call in respx.calls if call.request.url.path == "/v1/orders"][0]
+        body = json.loads(order.request.content)
+
+    assert result.exit_code == 0, result.output
+    assert body["total_amount"] == "50.00"
+    assert body["transactions"]["payments"][0]["amount"] == "50.00"
+
+
+def test_roundtrip_sends_mp_amount_in_major_units() -> None:
+    with respx.mock:
+        _install_roundtrip()
+        result = runner.invoke(
+            app,
+            ["mp", "roundtrip"],
+            env=_env(PAYMENT_CANARY_AMOUNT="50", PAYMENT_CANARY_MP_AMOUNT="7"),
+        )
+        order = [call for call in respx.calls if call.request.url.path == "/v1/orders"][0]
+        body = json.loads(order.request.content)
+
+    assert result.exit_code == 0, result.output
+    assert body["total_amount"] == "7.00"
+    assert body["transactions"]["payments"][0]["amount"] == "7.00"
 
 
 def test_replay_posts_the_signed_notification_twice_and_requires_count_one() -> None:
@@ -331,12 +435,33 @@ def _install_test_user() -> None:
     )
 
 
-def _install_roundtrip(*, payment_id: int = 77, live_mode: bool = False) -> None:
+class _FastClock:
+    def __init__(self) -> None:
+        self.now = 0.0
+
+    def monotonic(self) -> float:
+        return self.now
+
+    def sleep(self, seconds: float) -> None:
+        self.now += seconds
+
+
+def _install_roundtrip(
+    *,
+    payment_id: int | str = 77,
+    live_mode: bool = False,
+    search_id: int | str | None = None,
+    search_live_mode: bool | None = None,
+    search_results: list[dict] | None = None,
+    order_error: str | None = None,
+) -> None:
     respx.post(f"{API}/v1/card_tokens").mock(
         return_value=httpx.Response(201, json={"id": "card-token"})
     )
 
     def order(request: httpx.Request) -> httpx.Response:
+        if order_error:
+            return httpx.Response(400, json={"error": order_error})
         body = json.loads(request.content)
         return httpx.Response(
             201,
@@ -359,7 +484,25 @@ def _install_roundtrip(*, payment_id: int = 77, live_mode: bool = False) -> None
             },
         )
 
+    def search(request: httpx.Request) -> httpx.Response:
+        if search_results is not None:
+            results = search_results
+        else:
+            results = [
+                {
+                    "id": payment_id if search_id is None else search_id,
+                    "status": "approved",
+                    "live_mode": live_mode if search_live_mode is None else search_live_mode,
+                    "external_reference": request.url.params["external_reference"],
+                }
+            ]
+        return httpx.Response(
+            200,
+            json={"paging": {"total": len(results), "limit": 30, "offset": 0}, "results": results},
+        )
+
     respx.post(f"{API}/v1/orders").mock(side_effect=order)
+    respx.get(f"{API}/v1/payments/search").mock(side_effect=search)
 
 
 def _baseline_then(body: dict[str, object]):
