@@ -24,7 +24,7 @@ When you publish this commit:
 ## What ships
 
 - The action installs its own project from `github.action_path`, so another repository does not check this repo out and does not need `uv` installed ahead of time.
-- The only required input is `stripe-api-key` (a Stripe test key). Webhook URL, signing secret, `STATE_URL`, Slack, and Mercado Pago inputs default to empty.
+- `stripe-api-key` is required when Stripe checks run. Leave it empty and set `mp-access-token` to run Mercado Pago only. The other inputs default to empty.
 - `command` is `run` (every configured check) or `self-test` (synthetic signed events, no Stripe call).
 - Report statuses are `ok`, `fail`, `skipped`, and `unverified` in both the job log and the step summary.
 

@@ -10,7 +10,7 @@ Set these as repository secrets, or on a staging GitHub Environment. Values are 
 
 | Secret | When | What to store |
 | --- | --- | --- |
-| `STRIPE_API_KEY` | Always for the action | Stripe test key (`sk_test_` or `rk_test_`). `run` always executes the Stripe checks, including when you are here for Mercado Pago. |
+| `STRIPE_API_KEY` | Stripe checks | Stripe test key (`sk_test_` or `rk_test_`). Leave it unset to run Mercado Pago only. |
 | `STRIPE_WEBHOOK_SECRET` | Stripe replay | Signing secret of the endpoint in `WEBHOOK_URL`. |
 | `WEBHOOK_URL` | Stripe round trip and drift | Public `https` URL of your Stripe webhook. |
 | `MP_ACCESS_TOKEN` | Mercado Pago | `TEST-` (legacy) or `APP_USR-` only when `GET /users/me` tags include `test_user`. Any other `APP_USR-` is refused before a payment is created. See [credentials](credentials.md). |

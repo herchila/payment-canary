@@ -76,6 +76,17 @@ class Settings:
     slack_webhook_url: str
     mp: MercadoPagoSettings
 
+    def runs_stripe_checks(self) -> bool:
+        """Stripe is selected when its key is set, or when Mercado Pago is not.
+
+        An empty ``STRIPE_API_KEY`` together with ``MP_ACCESS_TOKEN`` is a
+        Mercado Pago-only run. An empty key and no Mercado Pago token still
+        selects Stripe, so ``run`` fails before any provider call.
+        """
+        if self.stripe.api_key.strip():
+            return True
+        return not self.mp.enabled
+
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> "Settings":
         source = os.environ if env is None else env

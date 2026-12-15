@@ -24,7 +24,10 @@ class StripeKeyError(Exception):
 def validate_stripe_api_key(api_key: str, *, purpose: KeyPurpose) -> str:
     """Return the normalized key or raise `StripeKeyError` without revealing the secret."""
     if api_key is None or not str(api_key).strip():
-        raise StripeKeyError("STRIPE_API_KEY is empty. Set a test key (sk_test_ or rk_test_).")
+        raise StripeKeyError(
+            "STRIPE_API_KEY is required when Stripe checks run. It is empty. "
+            "Set a test key (sk_test_ or rk_test_)."
+        )
 
     key = _normalize(str(api_key))
     if key.startswith("sk_live_"):

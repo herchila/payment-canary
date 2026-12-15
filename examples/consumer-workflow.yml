@@ -4,6 +4,8 @@
 # uses: herchila/payment-canary@v0 checks out this action for you.
 # Do not checkout payment-canary, and do not start examples/receiver.
 # WEBHOOK_URL and STATE_URL are your application's endpoints.
+# stripe-api-key is required for the Stripe checks in this file.
+# Omit it, and set the Mercado Pago inputs, to run Mercado Pago only.
 #
 # The floating tag v0 is created when v0.1.0 is published. See
 # docs/release-v0.1.0.md. Until that tag exists, this workflow cannot run.

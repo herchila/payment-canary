@@ -1,92 +1,84 @@
 # payment-canary
 
-A webhook handler can drop an event, apply it twice, or keep an older status because a later event arrived first.
-payment-canary creates a small test payment, delivers the signed webhook (once, twice, and out of order), and asks your app what it stored.
+payment-canary sends the same payment webhook twice to your app in sandbox and fails if your app applies the payment twice. A handler that drops the event, applies it twice, or keeps an older status shows up in the report. Longer notes stay in [docs/](docs/configuration.md).
 
-## A report
+## Mercado Pago
 
-Step summary from a Stripe test-mode run on 2026-12-03. The duration column is omitted here; the tool prints it.
+About two minutes, in your application repository. Use a sandbox token only. The action installs itself from `github.action_path`. Do not check this repository out, and do not start `examples/receiver` (that process speaks Stripe only).
 
-| Check | Status | Detail |
-| --- | --- | --- |
-| stripe.roundtrip | ok | PaymentIntent pi_3UigS8I9sTlZ3apz1pbrAGbx succeeded |
-| stripe.replay | unverified | Delivered the event twice (both 2xx). STATE_URL is not set, so idempotency is unverified. |
-| stripe.out_of_order | skipped | STATE_URL is not set, so the final state cannot be checked. |
-| stripe.failed_deliveries | ok | No failed or overdue webhook deliveries in the last 24h. |
-| stripe.drift | ok | Webhook endpoint we_1UiefFI9sTlZ3apzIyekoA4p api_version is 2026-11-18.endive. |
+`uses: herchila/payment-canary@v0` needs the floating tag `v0`. That tag is not created yet. See [docs/release-v0.1.0.md](docs/release-v0.1.0.md). Until it exists, the same command from a checkout of this repository is `uv sync --locked --all-groups` and then `uv run payment-canary run`.
 
-**3 ok, 0 fail, 1 skipped, 1 unverified**
-
-`unverified` means the duplicate was accepted and the idempotency check did not run. It is not a success.
-
-## Quickstart with Stripe
-
-About five minutes, in your application repository. Use test keys only.
-
-1. In Stripe test mode, add a webhook endpoint aimed at your app. Copy the signing secret.
-2. Add a `STATE_URL` endpoint (contract below).
-3. Copy [`examples/consumer-workflow.yml`](examples/consumer-workflow.yml) to `.github/workflows/payment-canary.yml`.
-4. Set secrets: `STRIPE_API_KEY` (`sk_test_` or `rk_test_`), `STRIPE_WEBHOOK_SECRET`, `WEBHOOK_URL`, `STATE_URL`, `STATE_TOKEN`. Pin `stripe-api-version` to the version on that endpoint (the run above used `2026-11-18.endive`).
-5. Run the workflow. Read the job log. The same table is appended to the step summary.
-
-Each run creates a test payment and posts one signed event a second time. Run it in staging, or in production only with test mode. Do not use a live key.
-
-The workflow in this repository is a lab demo. It starts [`examples/receiver`](examples/receiver/app.py) on the runner and points replay and `STATE_URL` at that process. That receiver is a reference implementation, not a production server. The real path is your own webhook URL plus your own `STATE_URL`.
-
-```bash
-uv sync --locked --all-groups
-# STRIPE_API_KEY must be a test key (sk_test_ or rk_test_).
-uv run payment-canary run
+```yaml
+name: payment-canary
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  canary:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: herchila/payment-canary@v0
+        with:
+          command: run
+          mp-access-token: ${{ secrets.MP_ACCESS_TOKEN }}
+          mp-webhook-secret: ${{ secrets.MP_WEBHOOK_SECRET }}
+          mp-webhook-url: ${{ secrets.MP_WEBHOOK_URL }}
+          mp-amount: "50"
+          state-url: ${{ secrets.STATE_URL }}
+          state-token: ${{ secrets.STATE_TOKEN }}
 ```
 
-Calling the action from another repo needs the floating tag `v0`. See [docs/release-v0.1.0.md](docs/release-v0.1.0.md). That tag is not created by this repository's docs.
+Those `with` names are the inputs in [`action.yml`](action.yml). Required secrets for a verified run: `MP_ACCESS_TOKEN`, `MP_WEBHOOK_SECRET`, `MP_WEBHOOK_URL`, and `STATE_URL`. `STATE_TOKEN` is optional. `stripe-api-key` is not used. `mp-amount` defaults to `50` (major units of the account currency, sent as `"50.00"`). `command` defaults to `run`.
 
-## STATE_URL
+`STATE_URL` is one GET. Full rules: [docs/state-endpoint.md](docs/state-endpoint.md).
 
-`GET {STATE_URL}?provider=stripe|mercadopago&ref=...`
-
-Optional `Authorization: Bearer <STATE_TOKEN>` when `STATE_TOKEN` is set. The token is not logged. Redirects are not followed.
+```text
+GET {STATE_URL}?provider=mercadopago&ref=payment-canary-<hex>
+Authorization: Bearer <STATE_TOKEN>    # only when STATE_TOKEN is set
+```
 
 ```json
-{"status": "succeeded", "deliveries": 2, "applied": 1, "updated_at": "2026-12-03T18:00:00Z"}
+{"status": "approved", "deliveries": 2, "applied": 1, "updated_at": "2026-12-03T18:00:00Z"}
 ```
 
-`applied` counts how many times the handler applied the payment's business effect. It is not a count of status transitions. Applying that effect again for a payment that is already `succeeded` increments `applied` even though `status` stays `succeeded`. An idempotent handler that skips the duplicate leaves `applied` unchanged, and `deliveries` still increases. `created` then `succeeded` is 2 when both effects ran. Replay reads the endpoint before its two posts and again after them, and judges the difference. A 404 before the posts counts as 0 and 0. Replaying an event the app already applied is the normal case: Stripe already delivered that event, so the two posts add deliveries and applied stays put. Two applications during those posts fail the check.
+`ref` is the payment `external_reference`, not the Mercado Pago payment id. `applied` counts business-effect applications. Replay reads the endpoint before its two posts and again after them. It is ok when deliveries increase by at least 2, applied increases by at most 1, and applied afterwards is at least 1. A 404 before the posts counts as 0 and 0.
 
-| Replay verdict (`stripe.replay`, `mp.replay`) | When |
-| --- | --- |
-| `ok` | Δdeliveries >= 2, Δapplied <= 1, and applied after the replay is at least 1 |
-| `fail` | Δapplied >= 2, a counter decreased, or applied is still 0 after the two deliveries |
-| `unverified` | Δdeliveries < 2, unless Δapplied >= 2 (that is `fail`). Also a before or after body that is unreadable or v1 |
+A double apply fails the job. The log line from the unit tests is:
 
-This does not detect an app that re-applies an old event exactly once. That replay increases applied by 1, which is also what a first apply looks like, so the check stays ok.
+```text
+mp.replay: fail — STATE_URL applied increased by 2 during the replay.
+  error: STATE_URL applied increased by 2 during the replay.
+```
 
-`stripe.out_of_order` is ok when `status == PAYMENT_CANARY_EXPECTED_STATUS` (default `succeeded`). It reads this v2 object once and does not compare `deliveries` or `applied`. A body it cannot parse is `unverified`.
+The process exits non-zero. On 2026-12-14 a local sandbox run against a real app printed that failure when the app applied the same payment twice, and `mp roundtrip`, `mp replay`, and `mp reconcile` were ok when it applied the payment once. The webhook was the canary's signed POST. Applied was counted in the app's canary recorder, not fulfillment. Without `STATE_URL`, replay is `unverified` (the duplicate was accepted and idempotency was not checked). `unverified` is not `ok`, and it does not by itself fail the process.
 
-Stripe `ref` is the PaymentIntent id (`pi_...`). Mercado Pago `ref` is the payment `external_reference` (`payment-canary-<hex>`), not the Mercado Pago payment id. Mercado Pago verdicts are unit-tested with mocks. On 2026-12-14, locally, against a real app with Mercado Pago sandbox, `mp roundtrip`, `mp replay`, and `mp reconcile` were ok, and replay failed when the app applied the same payment twice. The webhook was delivered by the canary's signed POST, not by Mercado Pago. Applied was counted in the app's canary recorder, not fulfillment (unverified). Without `STATE_URL`, replay is `unverified` and out-of-order is `skipped`.
+Step by step for a real app: [docs/guide-real-app-mercadopago.md](docs/guide-real-app-mercadopago.md). What each check does: [docs/mercadopago.md](docs/mercadopago.md).
 
-Contract v2 removed `count` and `event_ids`. Field rules and a short migration note: [docs/state-endpoint.md](docs/state-endpoint.md).
+## Stripe
 
-## Statuses
+Stripe checks exist. CI does not call Stripe. The unit tests mock Stripe HTTP and prove the following:
 
-| Status | Meaning |
-| --- | --- |
-| `ok` | The check finished and the assertion held. |
-| `fail` | The assertion did not hold, or that check's configuration was rejected. The process exits non-zero. |
-| `skipped` | A required optional input was absent, so the check did not call the provider. |
-| `unverified` | Idempotency was not checked: `STATE_URL` was unset, deliveries increased by less than 2, or a before or after body was unreadable or v1. This is not `ok`. |
+- `stripe roundtrip` accepts `sk_test_` and `rk_test_`. It rejects `sk_live_` and `rk_live_` before any HTTP call.
+- `stripe replay` signs one event and POSTs it twice. It fails when `applied` increases by 2 or more during those posts.
+- `stripe out-of-order` sends `payment_intent.succeeded` before `payment_intent.created`. It is ok only when `STATE_URL` `status` equals `PAYMENT_CANARY_EXPECTED_STATUS` (default `succeeded`). It is skipped when `STATE_URL` is empty.
+- `stripe failed-deliveries` and `stripe drift` only read. They reject `sk_live_` and accept `rk_live_`. Drift fails when `stripe-api-version` is empty or differs from the endpoint `api_version`.
+- `self-test` does not call Stripe. CI job `check-smoke` runs it against the lab receiver and expects `stripe.replay` and `stripe.out_of_order` to be ok, including the text `applied increased by 0`. Job `check-smoke-dedup-off` expects replay to fail because `applied` increases by 2.
 
-`skipped` and `unverified` are reported and do not by themselves change the exit code.
+A live Stripe test-mode round trip is not part of CI. To run the Stripe checks, set `stripe-api-key` (`sk_test_` or `rk_test_`), `stripe-webhook-secret`, `webhook-url`, and `stripe-api-version`. Names and defaults: [docs/configuration.md](docs/configuration.md). A copy-paste workflow that sets both providers is [`examples/consumer-workflow.yml`](examples/consumer-workflow.yml).
+
+## Safety
+
+Use sandbox or test keys only. Do not put a live provider secret in the workflow.
+
+Stripe payment creation rejects `sk_live_` and `rk_live_` before the request is sent ([Stripe API keys](https://docs.stripe.com/keys)). For Mercado Pago, an `APP_USR-` token is used to create a payment only after `GET /users/me` returns `tags` containing `test_user`. Any other `APP_USR-` token is rejected before `POST /v1/card_tokens` and `POST /v1/orders`. A legacy `TEST-` token does not make that call. Mercado Pago's credentials page says the test access token starts with `APP_USR` ([Credentials](https://www.mercadopago.com.ar/developers/en/docs/checkout-api-orders/additional-content/your-integrations/credentials)). This canary does not treat that prefix as proof of a test account. Webhook secrets and `STATE_TOKEN` are sent as headers and are not written to the report.
 
 ## More
 
-- [Environment variables](docs/configuration.md)
-- [Mercado Pago](docs/mercadopago.md)
+- [Configuration](docs/configuration.md)
 - [Credentials](docs/credentials.md)
-- [Webhook delivery counting](docs/webhook-deliveries.md)
-- [Run against your app (Mercado Pago sandbox)](docs/guide-real-app-mercadopago.md)
 - [CI and the lab demo](docs/ci.md)
-- [v0.1.0 release notes](docs/release-v0.1.0.md)
+- [Changelog](CHANGELOG.md)
 - [Security](SECURITY.md)
 
 MIT. Copyright (c) 2026 Hernán Chilabert.
