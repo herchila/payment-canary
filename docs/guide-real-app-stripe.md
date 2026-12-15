@@ -2,7 +2,7 @@
 
 This app is `examples/stripe-app`. It is not [`examples/receiver`](../examples/receiver/app.py). The receiver is the lab process. This app stores payments in SQLite, verifies `Stripe-Signature`, and serves `STATE_URL`.
 
-Use a test key only. What each check passes and fails: [stripe.md](stripe.md). A test-mode run of replay was ok at `applied` 1 and failed at `applied` 2 with `DEDUP_DISABLED=1`. The out-of-order rule below is unit-tested and has not been rerun against Stripe. The unit tests mock HTTP and do not call `api.stripe.com`.
+Use a test key only. What each check passes and fails: [stripe.md](stripe.md). In Stripe test mode against this app (not CI): replay was ok at `applied` 1; with `DEDUP_DISABLED=1` replay failed at `applied` 2; `stripe out-of-order` was ok. The unit tests mock HTTP and do not call `api.stripe.com`.
 
 ## Start the app and a tunnel
 

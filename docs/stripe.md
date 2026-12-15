@@ -96,7 +96,7 @@ Pass: `STATE_URL` `status` equals `PAYMENT_CANARY_EXPECTED_STATUS` (default `suc
 
 Fail: `status` is different. The message includes the status that was stored and the one that was expected.
 
-On the test-mode run above, this check failed because the example app stored the last status. The app now keeps the latest event `created` time and does not leave `succeeded`. A stale event increments `deliveries` and does not increment `applied`. That rule is unit-tested and has not been rerun against Stripe.
+The example app keeps the latest event `created` time and does not regress from `succeeded`. A stale event increments `deliveries` and does not increment `applied`. In the same Stripe test-mode run against `examples/stripe-app` as replay (not CI), this check was ok: posting `payment_intent.succeeded` before `payment_intent.created` left `STATE_URL` `status` at `succeeded`.
 
 ### stripe failed-deliveries
 
