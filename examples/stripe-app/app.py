@@ -3,7 +3,8 @@
 POST /payments creates one test PaymentIntent. POST /webhooks/stripe verifies
 Stripe-Signature (whsec_) and applies the payment's business effect once.
 GET /state is the canary snapshot. DEDUP_DISABLED=1 applies that effect on
-every delivery so a replay can show applied == 2.
+every current delivery so a replay can show applied == 2. An older event, or
+any event that would replace succeeded, does not change status or applied.
 
     uv run uvicorn --app-dir examples/stripe-app app:app --host 127.0.0.1 --port 8080
 
@@ -28,7 +29,8 @@ CREATE TABLE IF NOT EXISTS payments (
     status TEXT NOT NULL,
     deliveries INTEGER NOT NULL,
     applied INTEGER NOT NULL,
-    updated_at TEXT NOT NULL
+    updated_at TEXT NOT NULL,
+    event_created INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS events (
     event_id TEXT PRIMARY KEY,
@@ -82,12 +84,16 @@ def create_app(
             raise HTTPException(status_code=400, detail="PaymentIntent id is missing.")
         if not isinstance(status, str) or not status:
             raise HTTPException(status_code=400, detail="Payment status is missing.")
+        created = body.get("created")
+        if isinstance(created, bool) or not isinstance(created, int):
+            raise HTTPException(status_code=400, detail="Event created timestamp is missing.")
         _record(
             db_path,
             lock,
             event_id=event_id,
             ref=ref,
             status=status,
+            created=created,
             dedup_disabled=dedup_disabled,
         )
         return {"ok": True}
@@ -175,6 +181,9 @@ def _connect(db_path: str) -> sqlite3.Connection:
     conn = sqlite3.connect(db_path)
     conn.row_factory = sqlite3.Row
     conn.executescript(_SCHEMA)
+    columns = {str(row[1]) for row in conn.execute("PRAGMA table_info(payments)")}
+    if "event_created" not in columns:
+        conn.execute("ALTER TABLE payments ADD COLUMN event_created INTEGER NOT NULL DEFAULT 0")
     return conn
 
 
@@ -185,6 +194,7 @@ def _record(
     event_id: str,
     ref: str,
     status: str,
+    created: int,
     dedup_disabled: bool,
 ) -> None:
     now = datetime.now(UTC).isoformat().replace("+00:00", "Z")
@@ -192,31 +202,38 @@ def _record(
         conn = _connect(db_path)
         try:
             row = conn.execute(
-                "SELECT status, applied FROM payments WHERE ref = ?",
+                "SELECT status, applied, event_created FROM payments WHERE ref = ?",
                 (ref,),
             ).fetchone()
             stored = "" if row is None else str(row["status"])
             applied = 0 if row is None else int(row["applied"])
+            event_created = 0 if row is None else int(row["event_created"])
             seen = conn.execute(
                 "SELECT 1 FROM events WHERE event_id = ?",
                 (event_id,),
             ).fetchone()
-            same_effect = applied >= 1 and stored == status
-            apply = dedup_disabled or (seen is None and not same_effect)
-            if apply:
-                applied += 1
-                stored = status
+            # Older than the stored event, or a step back from succeeded.
+            stale = row is not None and (
+                created < event_created or (stored == "succeeded" and status != "succeeded")
+            )
+            if not stale:
+                same_effect = applied >= 1 and stored == status
+                if dedup_disabled or (seen is None and not same_effect):
+                    applied += 1
+                    stored = status
+                event_created = created
             if row is None:
                 conn.execute(
-                    "INSERT INTO payments (ref, status, deliveries, applied, updated_at) "
-                    "VALUES (?, ?, 1, ?, ?)",
-                    (ref, stored, applied, now),
+                    "INSERT INTO payments "
+                    "(ref, status, deliveries, applied, updated_at, event_created) "
+                    "VALUES (?, ?, 1, ?, ?, ?)",
+                    (ref, stored, applied, now, event_created),
                 )
             else:
                 conn.execute(
                     "UPDATE payments SET status = ?, deliveries = deliveries + 1, "
-                    "applied = ?, updated_at = ? WHERE ref = ?",
-                    (stored, applied, now, ref),
+                    "applied = ?, updated_at = ?, event_created = ? WHERE ref = ?",
+                    (stored, applied, now, event_created, ref),
                 )
             if seen is None:
                 conn.execute(

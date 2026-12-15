@@ -58,7 +58,9 @@ Leave Webhook Endpoints Write unset. That permission can register another endpoi
 3. POSTs that event once to `WEBHOOK_URL`.
 4. Fails unless `applied` is 1. `applied` 2 fails the run. The log line is `STATE_URL applied is 2; expected 1.`
 
-`DEDUP_DISABLED=1` turns dedup off. Each delivery applies the payment again, including the replay of the same event, so `applied` becomes 2 and the run fails. That is the negative case. Set `DEDUP_DISABLED=0` for the proof. The handler dedups by event id and, for the same status, by PaymentIntent id.
+`DEDUP_DISABLED=1` turns dedup off. Each current delivery applies the payment again, including the replay of the same event, so `applied` becomes 2 and the run fails. That is the negative case. Set `DEDUP_DISABLED=0` for the proof. The handler dedups by event id and, for the same status, by PaymentIntent id.
+
+Status follows the event `created` timestamp, not arrival order. A delivery older than the one already stored does not replace that status. A delivery that would replace `succeeded` does not either, even when its `created` timestamp is later. Those deliveries still increment `deliveries`. They do not increment `applied`. `applied` counts business-effect applications only. `DEDUP_DISABLED` does not change that rule. `stripe out-of-order` posts `payment_intent.succeeded` and then an older `payment_intent.created` (`requires_payment_method`). The stored status stays `succeeded`.
 
 `GET /state` requires `Authorization: Bearer <STATE_TOKEN>`. The comparison uses `hmac.compare_digest`. The body is `status`, `deliveries`, `applied`, and `updated_at`.
 

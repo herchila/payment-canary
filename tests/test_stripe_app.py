@@ -37,13 +37,15 @@ def _payload(
     *,
     status: str = "succeeded",
     livemode: bool = False,
+    created: int = 1_700_000_000,
+    event_type: str = "payment_intent.succeeded",
 ) -> str:
     return json.dumps(
         {
             "id": event_id,
             "object": "event",
-            "type": "payment_intent.succeeded",
-            "created": 1_700_000_000,
+            "type": event_type,
+            "created": created,
             "livemode": livemode,
             "data": {
                 "object": {"id": "pi_app", "object": "payment_intent", "status": status},
@@ -87,6 +89,60 @@ def test_one_payment_is_applied_once(tmp_path: Path) -> None:
     assert body["deliveries"] == 3
     assert body["applied"] == 1
     assert body["updated_at"]
+
+
+def test_stale_created_keeps_succeeded_and_does_not_apply(tmp_path: Path) -> None:
+    client = _client(tmp_path)
+    succeeded = _payload("evt_ok", status="succeeded", created=1_700_000_002)
+    stale = _payload(
+        "evt_created",
+        status="requires_payment_method",
+        created=1_700_000_001,
+        event_type="payment_intent.created",
+    )
+    assert _post(client, succeeded).status_code == 200
+    assert _post(client, stale).status_code == 200
+    body = _state(client).json()
+    assert body["status"] == "succeeded"
+    assert body["applied"] == 1
+    assert body["deliveries"] == 2
+
+
+def test_later_created_event_does_not_regress_succeeded(tmp_path: Path) -> None:
+    """Fails on last-write-wins: status would be requires_payment_method and applied 2."""
+    client = _client(tmp_path)
+    succeeded = _payload("evt_ok", status="succeeded", created=1_700_000_001)
+    later = _payload(
+        "evt_created",
+        status="requires_payment_method",
+        created=1_700_000_050,
+        event_type="payment_intent.created",
+    )
+    assert _post(client, succeeded).status_code == 200
+    assert _post(client, later).status_code == 200
+    body = _state(client).json()
+    assert body["status"] == "succeeded"
+    assert body["applied"] == 1
+    assert body["deliveries"] == 2
+
+
+def test_dedup_disabled_still_ignores_a_stale_event(tmp_path: Path) -> None:
+    client = _client(tmp_path, dedup_disabled=True)
+    first = _payload("evt_ok", created=20)
+    again = _payload("evt_again", created=20)
+    stale = _payload(
+        "evt_old",
+        status="requires_payment_method",
+        created=10,
+        event_type="payment_intent.created",
+    )
+    assert _post(client, first).status_code == 200
+    assert _post(client, again).status_code == 200
+    assert _post(client, stale).status_code == 200
+    body = _state(client).json()
+    assert body["status"] == "succeeded"
+    assert body["applied"] == 2
+    assert body["deliveries"] == 3
 
 
 def test_dedup_disabled_detects_double_processing(tmp_path: Path) -> None:
