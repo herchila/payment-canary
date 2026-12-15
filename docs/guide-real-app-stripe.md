@@ -33,9 +33,11 @@ Use the `https` URL the tunnel prints.
 
 In the Stripe Dashboard, test mode, add a webhook endpoint at that `WEBHOOK_URL` and subscribe it to `payment_intent.succeeded`. Reveal that endpoint's signing secret and put it in both `STRIPE_WEBHOOK_SECRET` values. `stripe listen` prints a different `whsec_`. Do not use that secret. The canary signs the replay with the secret you give it, and the app verifies with the same value. Stripe's own delivery is signed with the Dashboard endpoint secret, so all three must be that one secret.
 
-## Restricted key
+## Secret key
 
-Create an `rk_test_` key with only these permissions. Names are the ones on Stripe's "Assign permissions" screen. [Restricted API keys](https://docs.stripe.com/keys/restricted-api-keys) maps `PaymentIntent.create` to Payment Intents: Write. Write includes Read. Checked 2026-12-15.
+Create a secret key with custom permissions. On the API keys page, select Create secret key. On Assign permissions to your key, choose custom permissions ([API keys](https://docs.stripe.com/keys), checked 2026-12-15). The key starts with `rk_test_`. Full access creates an `sk_test_` key that can call every API. Prefer the limited `rk_test_` key.
+
+The names in the table are the ones on that screen. Write includes Read. `PaymentIntent.create` maps to Payment Intents: Write.
 
 | Resource | Permission | Used for |
 | --- | --- | --- |
@@ -43,7 +45,7 @@ Create an `rk_test_` key with only these permissions. Names are the ones on Stri
 | Events | Read | list and retrieve `payment_intent.succeeded` |
 | Webhook Endpoints | Read | match `WEBHOOK_URL` when more than one endpoint is enabled |
 
-Leave Webhook Endpoints Write unset. That permission can register another endpoint. Leave every other resource at None. Do not create an `sk_live_` or `rk_live_` key. A run rejects both before any check.
+Leave Webhook Endpoints Write unset. That permission can register another endpoint. Leave every other resource at None. A run accepts `sk_test_` and `rk_test_`. It rejects `sk_live_` and `rk_live_` before any check.
 
 `POST /payments` on this app also creates a test PaymentIntent (`pm_card_visa`, redirects disabled) when `STRIPE_API_KEY` is set. The canary does not call that route. It creates the PaymentIntent itself.
 
