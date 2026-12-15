@@ -1,6 +1,11 @@
 import pytest
 
-from payment_canary.keys import KeyPurpose, StripeKeyError, validate_stripe_api_key
+from payment_canary.keys import (
+    KeyPurpose,
+    StripeKeyError,
+    reject_live_stripe_key,
+    validate_stripe_api_key,
+)
 from tests.stripe_fixtures import RK_LIVE, RK_TEST, SK_LIVE, SK_TEST
 
 
@@ -33,6 +38,24 @@ def test_payment_create_rejects_other_prefixes_and_empty_values() -> None:
         validate_stripe_api_key("sk_test_short", purpose=KeyPurpose.PAYMENT_CREATE)
     with pytest.raises(StripeKeyError, match="invalid format"):
         validate_stripe_api_key("sk_test_12345678 9", purpose=KeyPurpose.PAYMENT_CREATE)
+
+
+@pytest.mark.parametrize("api_key", [SK_LIVE, RK_LIVE, f"Bearer {SK_LIVE}", f"  {RK_LIVE}  "])
+def test_run_start_rejects_live_keys_without_echoing_them(api_key: str) -> None:
+    with pytest.raises(StripeKeyError) as caught:
+        reject_live_stripe_key(api_key)
+    message = str(caught.value)
+    assert "rejected" in message
+    assert "sk_test_" in message
+    assert api_key.strip() not in message
+    assert api_key.replace("Bearer ", "").strip() not in message
+
+
+def test_run_start_ignores_an_empty_or_test_key() -> None:
+    reject_live_stripe_key("")
+    reject_live_stripe_key("  ")
+    reject_live_stripe_key(SK_TEST)
+    reject_live_stripe_key(RK_TEST)
 
 
 def test_live_read_allows_restricted_live_key_and_rejects_secret_live_key() -> None:

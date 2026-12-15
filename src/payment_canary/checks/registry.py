@@ -13,7 +13,7 @@ from payment_canary.checks.mp_roundtrip import MercadoPagoRoundtripCheck
 from payment_canary.checks.stripe_drift import StripeDriftCheck
 from payment_canary.checks.stripe_failed_deliveries import StripeFailedDeliveriesCheck
 from payment_canary.checks.stripe_out_of_order import StripeOutOfOrderCheck
-from payment_canary.checks.stripe_replay import StripeReplayCheck
+from payment_canary.checks.stripe_replay import replay_check
 from payment_canary.checks.stripe_roundtrip import StripeRoundtripCheck
 from payment_canary.clock import Clock, SystemClock
 from payment_canary.config import Settings
@@ -37,7 +37,7 @@ def build_checks(
                     catalog=shared,
                     webhook_url=settings.webhook.url,
                 ),
-                StripeReplayCheck(settings, clock=active_clock, catalog=shared),
+                replay_check(settings, clock=active_clock, catalog=shared),
                 StripeOutOfOrderCheck(settings, clock=active_clock, catalog=shared),
                 StripeFailedDeliveriesCheck(settings, clock=active_clock),
                 StripeDriftCheck(settings, clock=active_clock),

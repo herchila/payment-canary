@@ -12,7 +12,8 @@ inputs:
   stripe-api-key:
     description: >
       Stripe API key (STRIPE_API_KEY). Required when Stripe checks run.
-      Use sk_test_ or rk_test_. Do not use sk_live_. Leave empty for a
+      Use sk_test_ or rk_test_. A run rejects sk_live_ and rk_live_
+      before any check. Leave empty for a
       Mercado Pago-only run (mp-access-token set) and for self-test, which
       does not call Stripe. An empty key with no Mercado Pago token fails
       the run before any provider call.
@@ -43,13 +44,15 @@ inputs:
   state-url:
     description: >
       Your app's state endpoint (STATE_URL). GET with provider and ref.
-      Replay reads it before and after the two posts. `applied` counts
-      business-effect applications, not status transitions. A second
-      application of an already-succeeded payment increments it. Ok when
+      When this is set and replay-webhook-url is the same as webhook-url,
+      stripe replay waits until the endpoint shows Stripe's delivery, posts
+      the event once, and fails unless applied is 1. Otherwise replay reads
+      it before and after two posts. `applied` counts business-effect
+      applications, not status transitions. A second application of an
+      already-succeeded payment increments it. On the two-post path, ok when
       deliveries increase by at least 2, applied increases by at most 1,
-      and applied afterwards is at least 1. Replaying an event already
-      applied is ok. Out-of-order is skipped when this is empty. See the
-      README contract.
+      and applied afterwards is at least 1. Out-of-order is skipped when
+      this is empty. See the README contract.
     required: false
     default: ""
   state-token:

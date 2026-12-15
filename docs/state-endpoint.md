@@ -39,7 +39,11 @@ A non-2xx response fails the check with `STATE_URL returned HTTP <code>.` The bo
 
 ## Replay verdicts
 
-`stripe.replay` and `mp.replay` use the same rules. Both read `STATE_URL` immediately before the two webhook POSTs and again after both POSTs are 2xx. The verdict uses the difference. A 404 on the before read counts as deliveries 0 and applied 0. A 404 on the after read fails the check. A baseline read that errors (any status other than 404, or a timeout) fails the check and the two POSTs are not sent. Replaying an event the app already applied is ok: the two posts add deliveries and applied does not change. A read that returns a v1 body, before or after the posts, is `unverified`.
+`mp.replay`, and `stripe.replay` when the replay URL is not `WEBHOOK_URL`, use the same rules. Both read `STATE_URL` immediately before the two webhook POSTs and again after both POSTs are 2xx. The lab demo sets `REPLAY_WEBHOOK_URL` to the local receiver, so Stripe replay uses this path.
+
+When `STATE_URL` is set and the Stripe replay URL is `WEBHOOK_URL`, `stripe.replay` does not use the delta. It polls until `deliveries` is at least 1 and `applied` is at least 1, which is Stripe's own delivery, POSTs the event once, and fails unless `applied` is then exactly 1. `applied` 2 is a failure. A missing delivery on timeout fails the check and sends no POST. That path is unit-tested with mocks. It has not been run against Stripe.
+
+On the two-post path, the verdict uses the difference. A 404 on the before read counts as deliveries 0 and applied 0. A 404 on the after read fails the check. A baseline read that errors (any status other than 404, or a timeout) fails the check and the two POSTs are not sent. Replaying an event the app already applied is ok: the two posts add deliveries and applied does not change. A read that returns a v1 body, before or after the posts, is `unverified`.
 
 | Verdict | When |
 | --- | --- |

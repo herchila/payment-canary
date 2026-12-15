@@ -59,10 +59,10 @@ Step by step for a real app: [docs/guide-real-app-mercadopago.md](docs/guide-rea
 
 Stripe checks exist. CI does not call Stripe. The unit tests mock Stripe HTTP and prove the following:
 
-- `stripe roundtrip` accepts `sk_test_` and `rk_test_`. It rejects `sk_live_` and `rk_live_` before any HTTP call.
-- `stripe replay` signs one event and POSTs it twice. It fails when `applied` increases by 2 or more during those posts.
+- A run rejects `sk_live_` and `rk_live_` before any check. The error names the prefix and does not include the key. `stripe roundtrip` accepts `sk_test_` and `rk_test_`.
+- `stripe replay` has two paths. When `STATE_URL` is set and the replay URL is `WEBHOOK_URL`, it waits until that endpoint shows Stripe's own delivery, POSTs the event once, and fails unless `applied` is 1. `applied` 2 is a failure. Otherwise it POSTs the event twice and fails when `applied` increases by 2 or more. The lab demo uses the second path.
 - `stripe out-of-order` sends `payment_intent.succeeded` before `payment_intent.created`. It is ok only when `STATE_URL` `status` equals `PAYMENT_CANARY_EXPECTED_STATUS` (default `succeeded`). It is skipped when `STATE_URL` is empty.
-- `stripe failed-deliveries` and `stripe drift` only read. They reject `sk_live_` and accept `rk_live_`. Drift fails when `stripe-api-version` is empty or differs from the endpoint `api_version`.
+- `stripe failed-deliveries` and `stripe drift` only read. A run still rejects `sk_live_` and `rk_live_` before those checks. Drift fails when `stripe-api-version` is empty or differs from the endpoint `api_version`.
 - `self-test` does not call Stripe. CI job `check-smoke` runs it against the lab receiver and expects `stripe.replay` and `stripe.out_of_order` to be ok, including the text `applied increased by 0`. Job `check-smoke-dedup-off` expects replay to fail because `applied` increases by 2.
 
 A live Stripe test-mode round trip is not part of CI. To run the Stripe checks, set `stripe-api-key` (`sk_test_` or `rk_test_`), `stripe-webhook-secret`, `webhook-url`, and `stripe-api-version`. Names and defaults: [docs/configuration.md](docs/configuration.md). A copy-paste workflow that sets both providers is [`examples/consumer-workflow.yml`](examples/consumer-workflow.yml).
@@ -71,7 +71,7 @@ A live Stripe test-mode round trip is not part of CI. To run the Stripe checks, 
 
 Use sandbox or test keys only. Do not put a live provider secret in the workflow.
 
-Stripe payment creation rejects `sk_live_` and `rk_live_` before the request is sent ([Stripe API keys](https://docs.stripe.com/keys)). For Mercado Pago, an `APP_USR-` token is used to create a payment only after `GET /users/me` returns `tags` containing `test_user`. Any other `APP_USR-` token is rejected before `POST /v1/card_tokens` and `POST /v1/orders`. A legacy `TEST-` token does not make that call. Mercado Pago's credentials page says the test access token starts with `APP_USR` ([Credentials](https://www.mercadopago.com.ar/developers/en/docs/checkout-api-orders/additional-content/your-integrations/credentials)). This canary does not treat that prefix as proof of a test account. Webhook secrets and `STATE_TOKEN` are sent as headers and are not written to the report.
+A run rejects `sk_live_` and `rk_live_` before any check ([Stripe API keys](https://docs.stripe.com/keys)). For Mercado Pago, an `APP_USR-` token is used to create a payment only after `GET /users/me` returns `tags` containing `test_user`. Any other `APP_USR-` token is rejected before `POST /v1/card_tokens` and `POST /v1/orders`. A legacy `TEST-` token does not make that call. Mercado Pago's credentials page says the test access token starts with `APP_USR` ([Credentials](https://www.mercadopago.com.ar/developers/en/docs/checkout-api-orders/additional-content/your-integrations/credentials)). This canary does not treat that prefix as proof of a test account. Webhook secrets and `STATE_TOKEN` are sent as headers and are not written to the report.
 
 ## More
 

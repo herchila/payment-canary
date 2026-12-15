@@ -22,8 +22,7 @@ People who are not collaborators can submit that report when the repository is p
 
 ## Test keys only
 
-- Stripe calls that create a payment accept `sk_test_` and `rk_test_`. They reject `sk_live_` and `rk_live_` before the request is sent.
-- `stripe failed-deliveries` and `stripe drift` only read. They still reject `sk_live_`. Prefer a test key for those too.
+- A run accepts `sk_test_` and `rk_test_`. It rejects `sk_live_` and `rk_live_` before any check, including the read-only checks. The error does not include the key.
 - Mercado Pago payment creation accepts `TEST-`, or `APP_USR-` only when `GET /users/me` tags include `test_user`. Any other `APP_USR-` is rejected before `POST /v1/orders`. The token is not logged. `live_mode` true is accepted only after that confirmation. See [docs/credentials.md](docs/credentials.md).
 - Do not put live provider secrets in the canary workflow, the lab receiver, or CI. The smoke job uses a fake `whsec_` value and does not call Stripe.
 - `STATE_TOKEN` and webhook secrets are sent as headers and are not written to the report. Treat them as secrets anyway.

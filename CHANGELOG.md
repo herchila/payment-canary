@@ -21,6 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - `stripe-api-key` / `STRIPE_API_KEY` is required only when Stripe checks run. A `run` with `MP_ACCESS_TOKEN` set and no Stripe key runs Mercado Pago only. A Stripe run with no key fails before any provider call and does not print secret values.
+- A run rejects `sk_live_` and `rk_live_` before any check. The error names the prefix and does not include the key. `stripe roundtrip` passes `WEBHOOK_URL` through when that command is used on its own.
+- When `STATE_URL` is set and the replay URL is `WEBHOOK_URL`, `stripe.replay` waits until that endpoint shows Stripe's delivery, POSTs the event once, and fails unless `applied` is 1. `applied` 2 is a failure. A different replay URL still POSTs twice.
 
 ### Security
 
