@@ -429,6 +429,27 @@ def test_run_includes_mercadopago_when_the_token_is_set() -> None:
     assert "mp.reconcile: skipped —" in result.stdout
 
 
+def test_mp_only_run_does_not_require_a_stripe_key() -> None:
+    """An MP-only run must not fail because STRIPE_API_KEY is missing."""
+    with respx.mock:
+        _install_roundtrip()
+        respx.post(WEBHOOK).mock(return_value=httpx.Response(204))
+        result = runner.invoke(app, ["run"], env=_env(STRIPE_API_KEY=""))
+        stripe_hosts = [
+            call.request.url.host for call in respx.calls if "stripe" in call.request.url.host
+        ]
+
+    assert result.exit_code == 0, result.output
+    assert "stripe." not in result.stdout
+    assert "STRIPE_API_KEY" not in result.stdout
+    assert "mp.roundtrip: ok —" in result.stdout
+    assert "mp.replay: unverified —" in result.stdout
+    assert "mp.reconcile: skipped —" in result.stdout
+    assert TEST_TOKEN not in result.output
+    assert SECRET not in result.output
+    assert stripe_hosts == []
+
+
 def _install_test_user() -> None:
     respx.get(f"{API}/users/me").mock(
         return_value=httpx.Response(200, json={"id": 1, "tags": ["normal", "test_user"]})

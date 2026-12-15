@@ -1,7 +1,8 @@
 """Checks that `payment-canary run` executes, in order.
 
-Mercado Pago checks are appended only when `MP_ACCESS_TOKEN` is set. The runner
-and the renderer do not need to change when a check is added.
+Stripe checks run when `Settings.runs_stripe_checks` is true. Mercado Pago
+checks are appended only when `MP_ACCESS_TOKEN` is set. The runner and the
+renderer do not need to change when a check is added.
 """
 
 from payment_canary.catalog import RunCatalog
@@ -26,18 +27,22 @@ def build_checks(
 ) -> list[Check]:
     active_clock = clock or SystemClock()
     shared = catalog if catalog is not None else RunCatalog()
-    checks: list[Check] = [
-        StripeRoundtripCheck(
-            settings.stripe,
-            clock=active_clock,
-            catalog=shared,
-            webhook_url=settings.webhook.url,
-        ),
-        StripeReplayCheck(settings, clock=active_clock, catalog=shared),
-        StripeOutOfOrderCheck(settings, clock=active_clock, catalog=shared),
-        StripeFailedDeliveriesCheck(settings, clock=active_clock),
-        StripeDriftCheck(settings, clock=active_clock),
-    ]
+    checks: list[Check] = []
+    if settings.runs_stripe_checks():
+        checks.extend(
+            [
+                StripeRoundtripCheck(
+                    settings.stripe,
+                    clock=active_clock,
+                    catalog=shared,
+                    webhook_url=settings.webhook.url,
+                ),
+                StripeReplayCheck(settings, clock=active_clock, catalog=shared),
+                StripeOutOfOrderCheck(settings, clock=active_clock, catalog=shared),
+                StripeFailedDeliveriesCheck(settings, clock=active_clock),
+                StripeDriftCheck(settings, clock=active_clock),
+            ]
+        )
     if settings.mp.enabled:
         checks.extend(
             [

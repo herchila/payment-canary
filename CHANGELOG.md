@@ -1,0 +1,27 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [0.1.0] - Unreleased
+
+### Added
+
+- Stripe checks, covered by mocked HTTP tests: create and confirm a test PaymentIntent with redirect methods disabled (`stripe roundtrip`), POST one signed event twice (`stripe replay`), POST `payment_intent.succeeded` before `payment_intent.created` (`stripe out-of-order`), list failed or overdue deliveries from the last 24 hours (`stripe failed-deliveries`), and compare a webhook endpoint `api_version` with `PAYMENT_CANARY_STRIPE_API_VERSION` (`stripe drift`). Payment creation accepts `sk_test_` and `rk_test_` and rejects `sk_live_` and `rk_live_` before the request. The read checks reject `sk_live_` and accept `rk_live_`. (#1, #2, #4, #9)
+- `STATE_URL` contract v2. `GET` with `provider` and `ref`, optional `Authorization: Bearer` (`STATE_TOKEN`, not logged). The body is `status`, `deliveries`, `applied`, and `updated_at`. Replay reads it before its two posts and again after them. A 404 before the posts counts as 0 and 0. The check is ok when deliveries increase by at least 2, applied increases by at most 1, and applied afterwards is at least 1. Replaying an event the app already applied is ok. `applied` counts business-effect applications, not status transitions. (#10, #15, #18)
+- Mercado Pago checks when `MP_ACCESS_TOKEN` is set: `mp roundtrip` (`POST /v1/orders`), `mp replay` (one signed notification, posted twice), and `mp reconcile` (payments from the last 24 hours). Creating a payment accepts `TEST-`, or `APP_USR-` only after `GET /users/me` tags contain `test_user`. (#5, #19)
+- After the order is processed, the numeric Payments id is loaded with `GET /v1/payments/search?sort=date_created&criteria=desc&external_reference=<ref>`. Empty results are retried for up to 10 seconds. Replay signs that numeric id. The Orders transaction id (`PAY01...`) is not used. (#20)
+- `PAYMENT_CANARY_MP_AMOUNT` and the action input `mp-amount`, default `50`, sent as `"50.00"` major units. `PAYMENT_CANARY_AMOUNT` stays Stripe minor units (`50` is $0.50 when the currency is `usd`). On the 2026-12-14 sandbox run, amount `1` was rejected (`invalid_transaction_amount`) and `5`, `10`, and `50` ARS were accepted. (#20)
+- Composite action used as `herchila/payment-canary@v0`. The tag is documented in `docs/release-v0.1.0.md` and is not created by this repository. The report goes to stdout and, on GitHub Actions, to the step summary. An optional Slack incoming webhook gets a short summary; the URL is not logged. Statuses are `ok`, `fail`, `skipped`, and `unverified`. `skipped` and `unverified` do not by themselves change the exit code. (#8, #14)
+- Lab receiver in `examples/receiver` and CI jobs `check`, `check-actionlint`, `check-smoke`, and `check-smoke-dedup-off`. `self-test` posts one synthetic signed `succeeded` event (redirects are not followed), then replay and out-of-order, and does not call Stripe. With dedup, replay is ok (`applied` does not increase). With dedup off, replay fails because `applied` increases by 2. (#11, #13, #17)
+- On 2026-12-14, locally, against a real app with Mercado Pago sandbox: `mp roundtrip`, `mp replay`, and `mp reconcile` were ok, and replay failed when the app applied the same payment twice. The webhook was the canary's signed POST. Applied was counted in the app's canary recorder, not fulfillment.
+
+### Changed
+
+- `stripe-api-key` / `STRIPE_API_KEY` is required only when Stripe checks run. A `run` with `MP_ACCESS_TOKEN` set and no Stripe key runs Mercado Pago only. A Stripe run with no key fails before any provider call and does not print secret values.
+
+### Security
+
+- Test and sandbox credentials only. Webhook secrets and `STATE_TOKEN` are not written to the report. The lab receiver compares the bearer token with `hmac.compare_digest`.

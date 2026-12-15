@@ -6,7 +6,7 @@ Python 3.12 and [uv](https://docs.astral.sh/uv/).
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `STRIPE_API_KEY` | — | Test key. Required to create Stripe payments. |
+| `STRIPE_API_KEY` | — | Test key (`sk_test_` or `rk_test_`). Required when Stripe checks run. Leave it empty and set `MP_ACCESS_TOKEN` to run Mercado Pago only. |
 | `PAYMENT_CANARY_AMOUNT` | `50` | Integer from 1 to 2000. Minor units for Stripe only (`50` is $0.50 when the currency is `usd`). |
 | `PAYMENT_CANARY_MP_AMOUNT` | `50` | Integer from 1 to 2000. Major units of the Mercado Pago account currency, sent as `"50.00"` on the order. Independent of `PAYMENT_CANARY_AMOUNT`. The minimum accepted depends on the account and currency. On the 2026-12-14 sandbox run, `1` was rejected (`invalid_transaction_amount`) and `5`, `10`, and `50` ARS were accepted. |
 | `PAYMENT_CANARY_CURRENCY` | `usd` | 3-letter ISO 4217 code for Stripe, lowercase. Mercado Pago uses the currency of the access token's account. |
@@ -31,7 +31,7 @@ Python 3.12 and [uv](https://docs.astral.sh/uv/).
 
 ## Commands
 
-`run` always runs the Stripe checks. It runs the three Mercado Pago checks only when `MP_ACCESS_TOKEN` is set.
+`run` runs the Stripe checks when `STRIPE_API_KEY` is set. It also runs them when that key is empty and `MP_ACCESS_TOKEN` is empty, and those checks fail before any provider call. It runs the three Mercado Pago checks only when `MP_ACCESS_TOKEN` is set. An empty Stripe key with a Mercado Pago token runs Mercado Pago only.
 
 Stripe:
 
@@ -41,7 +41,7 @@ Stripe:
 - `stripe failed-deliveries` lists the last 24 hours of events whose delivery failed or is still pending past the timeout.
 - `stripe drift` compares a webhook endpoint's `api_version` with `PAYMENT_CANARY_STRIPE_API_VERSION`.
 
-`self-test` does not call Stripe. It signs one synthetic `succeeded` event, posts it once, then runs replay (the same event, twice) and the out-of-order pair against `REPLAY_WEBHOOK_URL`. That first POST does not follow redirects. A 3xx response fails the command, the same way any other non-2xx webhook POST fails. With dedup, replay is ok because the handler does not apply the succeeded effect again, so `applied` does not increase. With dedup off, each replay post applies that effect again, `status` stays `succeeded`, `applied` increases by 2, and the check fails. Out-of-order requires status `succeeded`. `STRIPE_API_KEY` is not used. The composite action still requires the `stripe-api-key` input. Mercado Pago checks are unit-tested with mocks. On 2026-12-14, locally, against a real app with Mercado Pago sandbox, `mp roundtrip`, `mp replay`, and `mp reconcile` were ok, and replay failed when the app applied the same payment twice. The webhook was delivered by the canary's signed POST, not by Mercado Pago. Applied was counted in the app's canary recorder, not fulfillment (unverified).
+`self-test` does not call Stripe. It signs one synthetic `succeeded` event, posts it once, then runs replay (the same event, twice) and the out-of-order pair against `REPLAY_WEBHOOK_URL`. That first POST does not follow redirects. A 3xx response fails the command, the same way any other non-2xx webhook POST fails. With dedup, replay is ok because the handler does not apply the succeeded effect again, so `applied` does not increase. With dedup off, each replay post applies that effect again, `status` stays `succeeded`, `applied` increases by 2, and the check fails. Out-of-order requires status `succeeded`. `STRIPE_API_KEY` is not used. The `stripe-api-key` action input is optional for `self-test` and for a Mercado Pago-only `run`. Mercado Pago checks are unit-tested with mocks. On 2026-12-14, locally, against a real app with Mercado Pago sandbox, `mp roundtrip`, `mp replay`, and `mp reconcile` were ok, and replay failed when the app applied the same payment twice. The webhook was delivered by the canary's signed POST, not by Mercado Pago. Applied was counted in the app's canary recorder, not fulfillment (unverified).
 
 The action accepts `run` and `self-test` only. The individual `stripe` and `mp` commands are for the CLI.
 

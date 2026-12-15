@@ -2,18 +2,22 @@ name: Payment canary
 description: >
   Run payment-canary from any repository:
   uses: herchila/payment-canary@v0
-  The only required input is a Stripe test key. Mercado Pago checks run only
-  when mp-access-token is set. Anything that creates a payment must use a
-  Stripe test key and, for Mercado Pago, a TEST- token or an APP_USR-
-  token whose /users/me tags include test_user.
+  stripe-api-key is required only when Stripe checks run. Leave it empty and
+  set mp-access-token to run Mercado Pago only. Anything that creates a
+  payment must use a Stripe test key (sk_test_ or rk_test_) and, for Mercado
+  Pago, a TEST- token or an APP_USR- token whose /users/me tags include
+  test_user.
 
 inputs:
   stripe-api-key:
     description: >
-      Stripe API key (STRIPE_API_KEY). Required. Use sk_test_ or rk_test_.
-      Do not use sk_live_. self-test does not call Stripe, but the input is
-      still required so a workflow cannot omit the key by accident.
-    required: true
+      Stripe API key (STRIPE_API_KEY). Required when Stripe checks run.
+      Use sk_test_ or rk_test_. Do not use sk_live_. Leave empty for a
+      Mercado Pago-only run (mp-access-token set) and for self-test, which
+      does not call Stripe. An empty key with no Mercado Pago token fails
+      the run before any provider call.
+    required: false
+    default: ""
   webhook-url:
     description: >
       Public http(s) URL your app exposes for Stripe (WEBHOOK_URL). The round

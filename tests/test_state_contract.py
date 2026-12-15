@@ -204,7 +204,10 @@ def test_replay_verdict_for_each_provider(
 ) -> None:
     """Mercado Pago rows are unit-tested with mocks.
 
-    A local sandbox run on 2026-12-14 had mp roundtrip, mp replay, and mp reconcile ok.
+    A local Mercado Pago sandbox run on 2026-12-14 had mp roundtrip, mp replay,
+    and mp reconcile ok, and replay failed when the app applied the payment twice.
+    The webhook was the canary's signed POST. Applied was counted in the app's
+    canary recorder, not fulfillment.
     """
     env = {
         "MP_ACCESS_TOKEN": "TEST-1234567890abcdef",

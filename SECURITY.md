@@ -2,25 +2,23 @@
 
 payment-canary creates test payments and sends webhook traffic at a URL you configure. Use test keys only.
 
-## Reporting a vulnerability
-
-Open a private GitHub security advisory:
-
-https://github.com/herchila/payment-canary/security/advisories/new
-
-Do not file a public issue for a vulnerability, and do not include keys, webhook secrets, or `STATE_TOKEN` in the report. Describe the version (tag or commit) and the impact.
-
-Private vulnerability reporting is available once this repository is public. Until then, contact the maintainer through the same private channel you already use for this project.
-
 ## Supported versions
 
 | Version | Supported |
 | --- | --- |
-| `v0` (0.1.x), once tag `v0.1.0` exists and `v0` points at it | yes |
-| Older commits on `main` before that tag | no |
-| Anything that changes the `STATE_URL` contract or the action inputs in a breaking way | only under a new major tag |
+| 0.1.x | yes |
 
-No release tag exists yet. [docs/release-v0.1.0.md](docs/release-v0.1.0.md) is the note for the first tag. This repository does not create that tag by itself.
+No release tag exists yet. [docs/release-v0.1.0.md](docs/release-v0.1.0.md) describes the first tag. This repository does not create that tag by itself. A breaking change to the `STATE_URL` contract or to the action inputs is a new major version, outside 0.1.x.
+
+## Reporting a vulnerability
+
+Report a vulnerability in private through GitHub Security Advisories:
+
+https://github.com/herchila/payment-canary/security/advisories/new
+
+Do not open a public issue. Do not include keys, webhook secrets, or `STATE_TOKEN`. Name the version (tag or commit) and the impact.
+
+People who are not collaborators can submit that report when the repository is public and private vulnerability reporting is enabled. GitHub documents the form in [Privately reporting a security vulnerability](https://docs.github.com/en/code-security/how-tos/report-and-fix-vulnerabilities/report-privately). Maintainers with access use the advisories page above.
 
 ## Test keys only
 

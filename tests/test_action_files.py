@@ -23,6 +23,10 @@ def test_ci_actions_run_on_node_24_generations() -> None:
     assert "whsec_" not in example
     assert "APP_USR-" not in example
     assert "TEST-" not in example
+    stripe_input = action.split("stripe-api-key:", 1)[1].split("webhook-url:", 1)[0]
+    assert "required: false" in stripe_input
+    assert 'default: ""' in stripe_input
+    assert "required: true" not in action
     mp_input = action.split("mp-access-token:", 1)[1].split("mp-webhook-secret:", 1)[0]
     assert "required: false" in mp_input
     assert 'default: ""' in mp_input

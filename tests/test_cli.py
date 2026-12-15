@@ -69,12 +69,31 @@ def test_failed_payment_exits_nonzero(args: list[str]) -> None:
     assert "canceled" in result.stdout
 
 
-def test_missing_key_exits_nonzero() -> None:
+@pytest.mark.parametrize("args", [["run"], ["stripe", "roundtrip"]])
+def test_stripe_run_without_a_key_fails_clearly(args: list[str]) -> None:
+    """A Stripe run with no key fails before HTTP and does not print secrets."""
+    webhook_secret = "whsec_negative_must_not_print"
+    state_token = "state-token-must-not-print"
+    mp_token = "TEST-must-not-print-abcdef"
     with respx.mock:
-        result = runner.invoke(app, ["run"], env=_env(STRIPE_API_KEY=""))
+        result = runner.invoke(
+            app,
+            args,
+            env=_env(
+                STRIPE_API_KEY="",
+                STRIPE_WEBHOOK_SECRET=webhook_secret,
+                STATE_TOKEN=state_token,
+                WEBHOOK_URL=WEBHOOK_URL,
+                MP_ACCESS_TOKEN="" if args == ["run"] else mp_token,
+            ),
+        )
         assert respx.calls.call_count == 0
     assert result.exit_code == 1
-    assert "empty" in result.stdout
+    assert "STRIPE_API_KEY is required when Stripe checks run." in result.stdout
+    assert "It is empty." in result.stdout
+    assert webhook_secret not in result.output
+    assert state_token not in result.output
+    assert mp_token not in result.output
 
 
 def test_invalid_amount_exits_nonzero() -> None:
