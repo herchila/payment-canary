@@ -10,16 +10,11 @@ A copy-paste workflow is in [`examples/consumer-workflow.yml`](../examples/consu
 
 ## Tags
 
-This document does not create a tag or a GitHub Release.
+Released **2026-12-15** with annotated tag `v0.1.0` and floating tag `v0` on the same commit. Workflows use `uses: herchila/payment-canary@v0`; pin `@v0.1.0` to freeze that release.
 
-When you publish this commit:
+Later compatible 0.x releases move `v0` forward. `v0.1.0` stays where it was. A breaking change gets a new major tag (`v1`) and does not move `v0`.
 
-1. Tag it `v0.1.0`.
-2. Point the floating tag `v0` at the same commit.
-3. Later compatible 0.x releases move `v0` forward to the new commit. `v0.1.0` stays where it was.
-4. A breaking change gets a new major tag (`v1`) and does not move `v0`.
-
-`v0` is what workflows use. `v0.1.0` is the immutable release those notes describe. Until both tags exist, `uses: herchila/payment-canary@v0` cannot run.
+This file is release notes only; it does not create or move tags.
 
 ## What ships
 
