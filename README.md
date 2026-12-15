@@ -65,7 +65,7 @@ Stripe checks exist. CI does not call Stripe. The unit tests mock Stripe HTTP an
 - `stripe failed-deliveries` and `stripe drift` only read. A run still rejects `sk_live_` and `rk_live_` before those checks. Drift fails when `stripe-api-version` is empty or differs from the endpoint `api_version`.
 - `self-test` does not call Stripe. CI job `check-smoke` runs it against the lab receiver and expects `stripe.replay` and `stripe.out_of_order` to be ok, including the text `applied increased by 0`. Job `check-smoke-dedup-off` expects replay to fail because `applied` increases by 2.
 
-A live Stripe test-mode round trip is not part of CI. To run the Stripe checks, set `stripe-api-key` (`sk_test_` or `rk_test_`), `stripe-webhook-secret`, `webhook-url`, and `stripe-api-version`. Names and defaults: [docs/configuration.md](docs/configuration.md). A copy-paste workflow that sets both providers is [`examples/consumer-workflow.yml`](examples/consumer-workflow.yml).
+A live Stripe test-mode round trip is not part of CI. To run the Stripe checks, set `stripe-api-key` (`sk_test_` or `rk_test_`), `stripe-webhook-secret`, `webhook-url`, and `stripe-api-version`. Names and defaults: [docs/configuration.md](docs/configuration.md). A copy-paste workflow that sets both providers is [`examples/consumer-workflow.yml`](examples/consumer-workflow.yml). A disposable app, the tunnel, and the restricted-key permissions are in [docs/guide-real-app-stripe.md](docs/guide-real-app-stripe.md).
 
 ## Safety
 
