@@ -18,7 +18,7 @@ In the Dashboard, test mode, subscribe `WEBHOOK_URL` only to `payment_intent.suc
 - `stripe failed-deliveries` reads failed or overdue deliveries from the last 24 hours.
 - `stripe drift` compares the endpoint `api_version` with `PAYMENT_CANARY_STRIPE_API_VERSION`.
 
-A test-mode run against the disposable app, not CI, had replay ok at `applied` 1 and a failure at `applied` 2 with `DEDUP_DISABLED=1`. Out-of-order failed on that run. The app fix is unit-tested and has not been rerun against Stripe.
+In Stripe test mode against the disposable example app (`examples/stripe-app`), not CI: replay was ok at `applied` 1; with `DEDUP_DISABLED=1` replay failed at `applied` 2; `stripe out-of-order` was ok and `STATE_URL` `status` stayed `succeeded`.
 
 ### Quick start
 
