@@ -1,6 +1,9 @@
+import pytest
+
 from payment_canary.config import Settings
 from payment_canary.models import CheckResult
 from payment_canary.runner import run_checks
+from tests.stripe_fixtures import RK_LIVE, SK_LIVE
 
 
 class _Stub:
@@ -71,6 +74,34 @@ def test_skipped_check_does_not_fail_the_process() -> None:
     assert code == 0
     assert "stripe.out_of_order: skipped —" in output.getvalue()
     assert "1 skipped" in output.getvalue()
+
+
+@pytest.mark.parametrize("api_key", [SK_LIVE, RK_LIVE, f"Bearer {RK_LIVE}"])
+def test_live_key_stops_the_run_before_any_check(api_key: str) -> None:
+    output = _Buffer()
+    called: list[str] = []
+
+    class _Called:
+        name = "stripe.roundtrip"
+
+        def run(self) -> CheckResult:
+            called.append(self.name)
+            return CheckResult(self.name, True, "should not run", 0.0)
+
+    code = run_checks(
+        Settings.from_env({"STRIPE_API_KEY": api_key}),
+        checks=[_Called()],
+        env={},
+        stdout=output,
+    )
+    text = output.getvalue()
+    assert code == 1
+    assert called == []
+    assert "stripe.key: fail —" in text
+    assert "rejected" in text
+    assert api_key not in text
+    assert RK_LIVE not in text
+    assert SK_LIVE not in text
 
 
 def test_unwritable_summary_fails_the_process(tmp_path) -> None:

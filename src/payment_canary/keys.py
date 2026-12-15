@@ -21,6 +21,25 @@ class StripeKeyError(Exception):
     """The key cannot be used for the requested purpose. The message is safe to show."""
 
 
+def reject_live_stripe_key(api_key: str) -> None:
+    """Reject `sk_live_` and `rk_live_` before a run starts.
+
+    An empty key is left for the check that needs it. The error names the
+    prefix and does not include the key.
+    """
+    if api_key is None or not str(api_key).strip():
+        return
+    key = _normalize(str(api_key))
+    prefix = next((item for item in ("sk_live_", "rk_live_") if key.startswith(item)), None)
+    if prefix is None:
+        return
+    raise StripeKeyError(
+        f"STRIPE_API_KEY rejected (prefix {prefix}). "
+        "A run only accepts test keys sk_test_ or rk_test_. "
+        "sk_live_ and rk_live_ keys are not allowed."
+    )
+
+
 def validate_stripe_api_key(api_key: str, *, purpose: KeyPurpose) -> str:
     """Return the normalized key or raise `StripeKeyError` without revealing the secret."""
     if api_key is None or not str(api_key).strip():

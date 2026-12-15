@@ -36,7 +36,7 @@ Python 3.12 and [uv](https://docs.astral.sh/uv/).
 Stripe:
 
 - `stripe roundtrip` creates and confirms a test PaymentIntent.
-- `stripe replay` signs an event and POSTs it twice.
+- `stripe replay` signs an event. When `STATE_URL` is set and the replay URL is `WEBHOOK_URL`, it waits until `STATE_URL` shows Stripe's delivery, POSTs once, and fails unless `applied` is 1. Otherwise it POSTs twice. The lab demo sets a different replay URL, so it POSTs twice.
 - `stripe out-of-order` sends `payment_intent.succeeded` before `payment_intent.created`.
 - `stripe failed-deliveries` lists the last 24 hours of events whose delivery failed or is still pending past the timeout.
 - `stripe drift` compares a webhook endpoint's `api_version` with `PAYMENT_CANARY_STRIPE_API_VERSION`.

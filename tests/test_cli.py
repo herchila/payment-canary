@@ -6,7 +6,7 @@ import respx
 from typer.testing import CliRunner
 
 from payment_canary.cli import app
-from tests.stripe_fixtures import RK_LIVE, SK_LIVE, SK_TEST, install
+from tests.stripe_fixtures import RK_LIVE, SK_LIVE, SK_TEST, event, install, webhook_endpoint
 
 WEBHOOK_URL = "https://webhook.test/stripe"
 WEBHOOK_SECRET = "whsec_test_secret_value_123456"
@@ -51,11 +51,60 @@ def test_live_keys_do_not_create_a_payment(args: list[str], api_key: str) -> Non
 
     assert result.exit_code == 1
     assert posts == []
+    assert respx.calls.call_count == 0
+    assert "stripe.key: fail —" in result.stdout
     assert "rejected" in result.stdout
+    assert "stripe.roundtrip" not in result.stdout
     assert api_key not in result.stdout
-    assert "stripe.roundtrip: fail —" in result.stdout
-    if api_key.startswith("sk_live_"):
+    assert api_key.replace("Bearer ", "").replace("bearer ", "").strip() not in result.output
+
+
+def test_roundtrip_command_passes_webhook_url() -> None:
+    """A failed delivery on WEBHOOK_URL fails only when that URL is passed through."""
+
+    def _retrieve(_request: httpx.Request) -> httpx.Response:
+        body = event(pending_webhooks=0)
+        body["webhook_deliveries"] = [
+            {"webhook_endpoint": "we_receiver", "status": "failed"},
+        ]
+        return httpx.Response(200, json=body)
+
+    with respx.mock:
+        install(
+            retrieve_callback=_retrieve,
+            endpoints=[
+                webhook_endpoint("we_receiver", url=WEBHOOK_URL),
+                webhook_endpoint("we_other", url="https://other.test/hook"),
+            ],
+        )
+        result = runner.invoke(
+            app,
+            ["stripe", "roundtrip"],
+            env=_env(WEBHOOK_URL=WEBHOOK_URL),
+        )
+
+    assert result.exit_code == 1, result.output
+    assert "we_receiver" in result.stdout
+    assert "failed" in result.stdout
+    assert SK_TEST not in result.stdout
+
+
+def test_drift_command_rejects_a_restricted_live_key_before_http() -> None:
+    with respx.mock:
+        result = runner.invoke(
+            app,
+            ["stripe", "drift"],
+            env=_env(
+                STRIPE_API_KEY=RK_LIVE,
+                PAYMENT_CANARY_STRIPE_API_VERSION="2026-11-18.endive",
+                WEBHOOK_URL=WEBHOOK_URL,
+            ),
+        )
         assert respx.calls.call_count == 0
+    assert result.exit_code == 1
+    assert "stripe.key: fail —" in result.stdout
+    assert "rk_live_" in result.stdout
+    assert RK_LIVE not in result.output
 
 
 @pytest.mark.parametrize("args", [["run"], ["stripe", "roundtrip"]])

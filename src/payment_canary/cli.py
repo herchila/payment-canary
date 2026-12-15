@@ -15,7 +15,7 @@ from payment_canary.checks.mp_roundtrip import MercadoPagoRoundtripCheck
 from payment_canary.checks.stripe_drift import StripeDriftCheck
 from payment_canary.checks.stripe_failed_deliveries import StripeFailedDeliveriesCheck
 from payment_canary.checks.stripe_out_of_order import StripeOutOfOrderCheck
-from payment_canary.checks.stripe_replay import StripeReplayCheck
+from payment_canary.checks.stripe_replay import StripeReplayCheck, replay_check
 from payment_canary.checks.stripe_roundtrip import StripeRoundtripCheck
 from payment_canary.config import ConfigError, Settings
 from payment_canary.events import build_payment_intent_event
@@ -76,7 +76,15 @@ def _report_config_error(exc: ConfigError) -> None:
 def stripe_roundtrip() -> None:
     """Create and confirm a test PaymentIntent and wait until pending_webhooks is 0."""
     settings = _settings()
-    code = run_checks(settings, checks=[StripeRoundtripCheck(settings.stripe)])
+    code = run_checks(
+        settings,
+        checks=[
+            StripeRoundtripCheck(
+                settings.stripe,
+                webhook_url=settings.webhook.url,
+            )
+        ],
+    )
     raise typer.Exit(code=code)
 
 
@@ -84,7 +92,7 @@ def stripe_roundtrip() -> None:
 def stripe_replay() -> None:
     """Sign one event and POST it twice to the webhook."""
     settings = _settings()
-    code = run_checks(settings, checks=[StripeReplayCheck(settings)])
+    code = run_checks(settings, checks=[replay_check(settings)])
     raise typer.Exit(code=code)
 
 

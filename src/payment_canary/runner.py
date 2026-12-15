@@ -14,6 +14,7 @@ from payment_canary.checks.base import Check
 from payment_canary.checks.registry import build_checks
 from payment_canary.clock import Clock
 from payment_canary.config import Settings
+from payment_canary.keys import StripeKeyError, reject_live_stripe_key
 from payment_canary.models import CheckResult
 from payment_canary.reporting import emit_report, render_log
 from payment_canary.slack import deliver_slack
@@ -27,6 +28,21 @@ def run_checks(
     stdout: TextIO | None = None,
     clock: Clock | None = None,
 ) -> int:
+    try:
+        reject_live_stripe_key(settings.stripe.api_key)
+    except StripeKeyError as exc:
+        return _report(
+            [
+                CheckResult(
+                    name="stripe.key",
+                    ok=False,
+                    detail=str(exc),
+                    duration_seconds=0.0,
+                )
+            ],
+            env=env,
+            stdout=stdout,
+        )
     selected = list(checks) if checks is not None else build_checks(settings, clock=clock)
     results = [_run_one(check) for check in selected]
     environment = os.environ if env is None else env
@@ -46,6 +62,16 @@ def run_checks(
                 duration_seconds=0.0,
             )
         ]
+    return _report(results, env=env, stdout=stdout)
+
+
+def _report(
+    results: Sequence[CheckResult],
+    *,
+    env: Mapping[str, str] | None,
+    stdout: TextIO | None,
+) -> int:
+    environment = os.environ if env is None else env
     output = sys.stdout if stdout is None else stdout
     try:
         emit_report(results, env=environment, stdout=output)

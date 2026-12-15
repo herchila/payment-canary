@@ -4,9 +4,9 @@ Use test keys only. See also [SECURITY.md](../SECURITY.md).
 
 ## Stripe
 
-Use a Stripe test key (`sk_test_` or `rk_test_`) for anything that creates a Stripe payment. `sk_live_` and `rk_live_` are rejected before that call.
+Use a Stripe test key (`sk_test_` or `rk_test_`). A run rejects `sk_live_` and `rk_live_` before any check. The error names the prefix and does not include the key.
 
-`stripe failed-deliveries` and `stripe drift` only read. They accept `rk_live_`, `rk_test_`, and `sk_test_`, and still reject `sk_live_`. Prefer a test key for the whole workflow. A restricted key (`rk_test_`) is enough when it can create a test PaymentIntent and read events and webhook endpoints.
+`stripe failed-deliveries` and `stripe drift` only read. They still do not run when the key is `sk_live_` or `rk_live_`. A restricted test key (`rk_test_`) is enough when it can create a test PaymentIntent and read events and webhook endpoints. Do not grant webhook endpoint write.
 
 ## Mercado Pago
 
