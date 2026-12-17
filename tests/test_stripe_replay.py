@@ -285,12 +285,13 @@ def test_run_creates_one_payment_and_skips_out_of_order_without_state() -> None:
         webhooks = _webhook_posts()
     assert code == 0
     assert len(creates) == 1
-    assert len(webhooks) == 2
+    assert len(webhooks) == 5
     text = output.getvalue()
+    assert "stripe.concurrent_replay: unverified —" in text
     assert "stripe.replay: unverified —" in text
     assert "stripe.out_of_order: skipped —" in text
     assert "1 skipped" in text
-    assert "1 unverified" in text
+    assert "2 unverified" in text
 
 
 def _now() -> float:

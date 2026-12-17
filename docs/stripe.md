@@ -51,6 +51,7 @@ In workflows use `uses: herchila/payment-canary@v0`, or pin `@v0.1.0`. See [rele
 ```bash
 uv run payment-canary stripe roundtrip
 uv run payment-canary stripe replay
+uv run payment-canary stripe concurrent-replay
 uv run payment-canary stripe out-of-order
 uv run payment-canary stripe failed-deliveries
 uv run payment-canary stripe drift
@@ -87,6 +88,10 @@ Otherwise the check POSTs the same signed event twice. The lab demo uses this pa
 Pass: deliveries increase by at least 2, applied increases by at most 1, and applied afterwards is at least 1.
 
 Fail: applied increases by 2 or more, a counter decreases, or applied is still 0 after the two deliveries. Without `STATE_URL` the two posts can be 2xx and the check is `unverified`. `unverified` is not `ok`, and it does not by itself fail the process.
+
+### stripe concurrent-replay
+
+POSTs the same signed event 3 times at once, after the round trip and before sequential replay. Pass when deliveries increase by at least 3, applied increases by at most 1, and applied is 1 if it started at 0. Fail when applied increases by 2 or more, a counter decreases, or applied is still 0. No `STATE_URL` is `unverified`. `RACE_CHECK_THEN_INSERT=1` on `examples/stripe-app` (default off) is the check-then-insert handler pytest fails this check against. It does not call Stripe.
 
 ### stripe out-of-order
 

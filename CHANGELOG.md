@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `stripe.concurrent_replay` posts one signed event 3 times at once and reads `STATE_URL` before and after. It fails when `applied` increases by 2 or more. `examples/stripe-app` `RACE_CHECK_THEN_INSERT=1` (default off) is a check-then-insert handler that sequential replay passes and this check fails.
+
 ### Changed
 
 - README, docs, SECURITY.md, and `examples/consumer-workflow.yml`: tags `v0` and `v0.1.0` are published; removed pre-release wording about missing tags.

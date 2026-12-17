@@ -31,12 +31,13 @@ def test_success_exits_zero(args: list[str]) -> None:
     assert "stripe.roundtrip: ok —" in result.stdout
     assert "pending_webhooks=0" in result.stdout
     if args == ["run"]:
+        assert "stripe.concurrent_replay: unverified —" in result.stdout
         assert "stripe.replay: unverified —" in result.stdout
         assert "stripe.out_of_order: skipped —" in result.stdout
         assert "stripe.failed_deliveries: ok —" in result.stdout
         assert "stripe.drift: ok —" in result.stdout
         assert "idempotency is unverified" in result.stdout
-        assert "1 unverified" in result.stdout
+        assert "2 unverified" in result.stdout
     else:
         assert "Summary: 1 ok, 0 fail" in result.stdout
 
