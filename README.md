@@ -4,6 +4,39 @@
 
 payment-canary checks that an app applies one test payment once. CI does not call Stripe. The Stripe unit tests mock HTTP. Detail: [docs/stripe.md](docs/stripe.md).
 
+## Try without Stripe (`self-test`)
+
+No Stripe account and no `STRIPE_API_KEY` are required. From a checkout, `uv run payment-canary self-test` signs synthetic `payment_intent` events and runs `stripe.replay` and `stripe.out-of-order` against the lab receiver in [`examples/receiver`](examples/receiver/app.py). That is the same local path CI exercises in `check-smoke`. The command does not call Stripe.
+
+**What it shows:** webhook signing with your `whsec_`, replay and `STATE_URL` wiring against the lab receiver, and replay idempotency when the receiver dedups (the report should include `applied increased by 0`).
+
+**What it does not show:** Stripe test-mode delivery to your public `WEBHOOK_URL`, or the round trip, failed deliveries, or drift checks. Those need Stripe test credentials and the [Quick start](#quick-start) flow (or [docs/guide-real-app-stripe.md](docs/guide-real-app-stripe.md)). The differentiator is the real-app `stripe.replay` path: when the replay URL is `WEBHOOK_URL`, the canary waits for Stripe's own delivery before posting once. That path was verified in Stripe test mode against `examples/stripe-app`; `self-test` uses locally signed events only and is not equivalent.
+
+```bash
+uv sync --locked --all-groups
+```
+
+In one terminal, start the lab receiver (use the same `whsec_` in both terminals):
+
+```bash
+export STRIPE_WEBHOOK_SECRET='whsec_...'
+# Optional: export STATE_TOKEN='...' and pass the same value to the canary below.
+uv run uvicorn --app-dir examples receiver.app:app --host 127.0.0.1 --port 8765
+```
+
+In another terminal:
+
+```bash
+export STRIPE_WEBHOOK_SECRET='whsec_...'
+export REPLAY_WEBHOOK_URL='http://127.0.0.1:8765/stripe/webhook'
+export STATE_URL='http://127.0.0.1:8765/state'
+export WEBHOOK_URL='https://example.test/stripe'
+# Optional: export STATE_TOKEN='...' when the receiver uses it.
+uv run payment-canary self-test
+```
+
+`WEBHOOK_URL` is not used to deliver the synthetic pre-post or the replay and out-of-order pair when `REPLAY_WEBHOOK_URL` points at the lab receiver; it must still be a valid `http` or `https` URL if you set it. Full behavior and variables: [docs/configuration.md](docs/configuration.md). CI jobs: [docs/ci.md](docs/ci.md).
+
 ## Stripe
 
 Prefer an `rk_test_` key. A run also accepts `sk_test_`. It rejects `sk_live_` and `rk_live_` before any check. The error names the prefix and does not include the key. Permissions, the webhook, and what each check passes and fails: [docs/stripe.md](docs/stripe.md).
