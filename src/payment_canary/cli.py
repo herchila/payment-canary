@@ -12,6 +12,7 @@ from payment_canary.checks.base import CheckFailure
 from payment_canary.checks.mp_reconcile import MercadoPagoReconcileCheck
 from payment_canary.checks.mp_replay import MercadoPagoReplayCheck
 from payment_canary.checks.mp_roundtrip import MercadoPagoRoundtripCheck
+from payment_canary.checks.stripe_concurrent_replay import StripeConcurrentReplayCheck
 from payment_canary.checks.stripe_drift import StripeDriftCheck
 from payment_canary.checks.stripe_failed_deliveries import StripeFailedDeliveriesCheck
 from payment_canary.checks.stripe_out_of_order import StripeOutOfOrderCheck
@@ -94,6 +95,14 @@ def stripe_replay() -> None:
     """Sign one event and POST it twice to the webhook."""
     settings = _settings()
     code = run_checks(settings, checks=[replay_check(settings)])
+    raise typer.Exit(code=code)
+
+
+@stripe_app.command("concurrent-replay")
+def stripe_concurrent_replay() -> None:
+    """POST one signed event N times at once and read STATE_URL."""
+    settings = _settings()
+    code = run_checks(settings, checks=[StripeConcurrentReplayCheck(settings)])
     raise typer.Exit(code=code)
 
 

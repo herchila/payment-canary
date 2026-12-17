@@ -8,6 +8,7 @@ import respx
 
 from payment_canary.catalog import RunCatalog
 from payment_canary.checks.registry import build_checks
+from payment_canary.checks.stripe_concurrent_replay import StripeConcurrentReplayCheck
 from payment_canary.checks.stripe_replay import StripeAppReplayCheck, StripeReplayCheck
 from payment_canary.config import Settings
 from tests.stripe_fixtures import SK_TEST, event
@@ -161,6 +162,9 @@ def test_run_selects_app_replay_only_when_the_webhook_is_the_replay_target() -> 
     app_checks = build_checks(_settings())
     lab_checks = build_checks(_settings(REPLAY_WEBHOOK_URL="http://127.0.0.1:8765/stripe/webhook"))
     missing_state = build_checks(_settings(STATE_URL=""))
-    assert isinstance(app_checks[1], StripeAppReplayCheck)
-    assert isinstance(lab_checks[1], StripeReplayCheck)
-    assert isinstance(missing_state[1], StripeReplayCheck)
+    assert isinstance(app_checks[1], StripeConcurrentReplayCheck)
+    assert isinstance(app_checks[2], StripeAppReplayCheck)
+    assert isinstance(lab_checks[1], StripeConcurrentReplayCheck)
+    assert isinstance(lab_checks[2], StripeReplayCheck)
+    assert isinstance(missing_state[1], StripeConcurrentReplayCheck)
+    assert isinstance(missing_state[2], StripeReplayCheck)

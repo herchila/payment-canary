@@ -47,6 +47,7 @@ In the Dashboard, test mode, subscribe `WEBHOOK_URL` only to `payment_intent.suc
 
 - `stripe roundtrip` creates and confirms a test PaymentIntent with redirects disabled.
 - `stripe replay` waits until `STATE_URL` shows Stripe's delivery, POSTs the event once, and fails unless `applied` is 1. `applied` 2 fails. A different replay URL still POSTs twice.
+- `stripe concurrent-replay` posts that same event 3 times at once. It fails when `applied` increases by 2 or more.
 - `stripe out-of-order` sends `payment_intent.succeeded` before `payment_intent.created`. It is ok only when `status` is `succeeded`. It is skipped when `STATE_URL` is empty.
 - `stripe failed-deliveries` reads failed or overdue deliveries from the last 24 hours.
 - `stripe drift` compares the endpoint `api_version` with `PAYMENT_CANARY_STRIPE_API_VERSION`.

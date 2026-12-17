@@ -5,6 +5,7 @@ Stripe-Signature (whsec_) and applies the payment's business effect once.
 GET /state is the canary snapshot. DEDUP_DISABLED=1 applies that effect on
 every current delivery so a replay can show applied == 2. An older event, or
 any event that would replace succeeded, does not change status or applied.
+RACE_CHECK_THEN_INSERT=1 (default off) reads, waits for 3 copies, then increments applied.
 
     uv run uvicorn --app-dir examples/stripe-app app:app --host 127.0.0.1 --port 8080
 
@@ -12,16 +13,22 @@ The signing secret must be the Dashboard endpoint secret, the same value the
 canary uses. `stripe listen` prints a different secret.
 """
 
+import asyncio
 import hmac
 import os
 import sqlite3
 import threading
+import time
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
 import stripe
 from fastapi import FastAPI, Header, HTTPException, Request
+
+_RACE_PARTIES = 3
+_RACE_WAIT_SECONDS = 2.0
+_RACE_SLEEP_SECONDS = 0.05
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS payments (
@@ -45,11 +52,13 @@ def create_app(
     webhook_secret: str,
     state_token: str,
     dedup_disabled: bool = False,
+    race_check_then_insert: bool = False,
     api_key: str = "",
     payment_creator: Callable[[str], str] | None = None,
 ) -> FastAPI:
     """Build the app. Tests pass a database path; uvicorn uses create_app_from_env."""
     lock = threading.Lock()
+    race_barrier = threading.Barrier(_RACE_PARTIES) if race_check_then_insert else None
     creator = payment_creator or _create_test_payment_intent
     app = FastAPI(title="payment-canary stripe example")
 
@@ -87,15 +96,11 @@ def create_app(
         created = body.get("created")
         if isinstance(created, bool) or not isinstance(created, int):
             raise HTTPException(status_code=400, detail="Event created timestamp is missing.")
-        _record(
-            db_path,
-            lock,
-            event_id=event_id,
-            ref=ref,
-            status=status,
-            created=created,
-            dedup_disabled=dedup_disabled,
-        )
+        kw = {"event_id": event_id, "ref": ref, "status": status, "created": created}
+        if race_barrier is None:
+            _record(db_path, lock, dedup_disabled=dedup_disabled, **kw)
+        else:
+            await asyncio.to_thread(_record_racy, db_path, lock, race_barrier, **kw)
         return {"ok": True}
 
     @app.get("/state")
@@ -126,12 +131,13 @@ def create_app_from_env() -> FastAPI:
         db_path=os.environ.get("STRIPE_APP_DB", "stripe-app.sqlite3"),
         webhook_secret=os.environ.get("STRIPE_WEBHOOK_SECRET", "").strip(),
         state_token=os.environ.get("STATE_TOKEN", "").strip(),
-        dedup_disabled=_dedup_disabled(os.environ.get("DEDUP_DISABLED", "")),
+        dedup_disabled=_enabled(os.environ.get("DEDUP_DISABLED", "")),
+        race_check_then_insert=_enabled(os.environ.get("RACE_CHECK_THEN_INSERT", "")),
         api_key=os.environ.get("STRIPE_API_KEY", ""),
     )
 
 
-def _dedup_disabled(raw: str) -> bool:
+def _enabled(raw: str) -> bool:
     return raw.strip().lower() in {"1", "true", "yes", "on"}
 
 
@@ -240,6 +246,61 @@ def _record(
                     "INSERT INTO events (event_id, ref) VALUES (?, ?)",
                     (event_id, ref),
                 )
+            conn.commit()
+        finally:
+            conn.close()
+
+
+def _record_racy(
+    db_path: str,
+    lock: threading.Lock,
+    barrier: threading.Barrier,
+    *,
+    event_id: str,
+    ref: str,
+    status: str,
+    created: int,
+) -> None:
+    """Read, wait until the other copies have read, then increment applied."""
+    now = datetime.now(UTC).isoformat().replace("+00:00", "Z")
+    with lock:
+        conn = _connect(db_path)
+        try:
+            row = conn.execute(
+                "SELECT status, applied FROM payments WHERE ref = ?", (ref,)
+            ).fetchone()
+            seen = conn.execute("SELECT 1 FROM events WHERE event_id = ?", (event_id,)).fetchone()
+        finally:
+            conn.close()
+    already = seen is not None or (
+        row is not None and int(row["applied"]) >= 1 and str(row["status"]) == status
+    )
+    try:
+        barrier.wait(_RACE_WAIT_SECONDS)
+    except threading.BrokenBarrierError:
+        pass
+    time.sleep(_RACE_SLEEP_SECONDS)
+    with lock:
+        conn = _connect(db_path)
+        try:
+            current = conn.execute("SELECT applied FROM payments WHERE ref = ?", (ref,)).fetchone()
+            applied = (0 if current is None else int(current["applied"])) + (0 if already else 1)
+            if current is None:
+                conn.execute(
+                    "INSERT INTO payments "
+                    "(ref, status, deliveries, applied, updated_at, event_created) "
+                    "VALUES (?, ?, 1, ?, ?, ?)",
+                    (ref, status, applied, now, created),
+                )
+            else:
+                conn.execute(
+                    "UPDATE payments SET deliveries = deliveries + 1, applied = ?, updated_at = ?, "
+                    "event_created = ? WHERE ref = ?",
+                    (applied, now, created, ref),
+                )
+            conn.execute(
+                "INSERT OR IGNORE INTO events (event_id, ref) VALUES (?, ?)", (event_id, ref)
+            )
             conn.commit()
         finally:
             conn.close()

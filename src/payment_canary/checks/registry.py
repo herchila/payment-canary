@@ -10,6 +10,7 @@ from payment_canary.checks.base import Check
 from payment_canary.checks.mp_reconcile import MercadoPagoReconcileCheck
 from payment_canary.checks.mp_replay import MercadoPagoReplayCheck
 from payment_canary.checks.mp_roundtrip import MercadoPagoRoundtripCheck
+from payment_canary.checks.stripe_concurrent_replay import StripeConcurrentReplayCheck
 from payment_canary.checks.stripe_drift import StripeDriftCheck
 from payment_canary.checks.stripe_failed_deliveries import StripeFailedDeliveriesCheck
 from payment_canary.checks.stripe_out_of_order import StripeOutOfOrderCheck
@@ -38,6 +39,7 @@ def build_checks(
                     catalog=shared,
                     webhook_url=settings.webhook.url,
                 ),
+                StripeConcurrentReplayCheck(settings, catalog=shared),
                 replay_check(settings, clock=active_clock, catalog=shared),
                 StripeOutOfOrderCheck(settings, clock=active_clock, catalog=shared),
                 StripeFailedDeliveriesCheck(settings, clock=active_clock),

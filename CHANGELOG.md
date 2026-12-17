@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `stripe.signature_checks` posts one synthetic `payment_intent.succeeded` with an invalid signature, with no `Stripe-Signature` header, and with a timestamp 600 seconds old. Each response must be HTTP 4xx. When `STATE_URL` is set, `applied` must not change. A 2xx or 5xx fails. No PaymentIntent is created. An empty `WEBHOOK_URL` or `STRIPE_WEBHOOK_SECRET` skips the check.
+- `stripe.concurrent_replay` posts one signed event 3 times at once and reads `STATE_URL` before and after. It fails when `applied` increases by 2 or more. `examples/stripe-app` `RACE_CHECK_THEN_INSERT=1` (default off) is a check-then-insert handler that sequential replay passes and this check fails.
 
 ### Changed
 
