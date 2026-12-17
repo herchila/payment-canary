@@ -12,7 +12,8 @@ Two modes:
   at least 1. A 404 before the posts counts as 0 and 0.
 - Real app (`STATE_URL` set and the replay URL is `WEBHOOK_URL`): wait until
   `STATE_URL` shows Stripe's own delivery, POST the event once, and fail
-  unless `applied` is exactly 1. `applied` 2 is a failure.
+  unless `applied` is exactly 1. `applied` 0 is a lost event. `applied` 2
+  or more is duplicate processing.
 
 `applied` counts business-effect applications. A second application of an
 already-succeeded payment increments it.
@@ -37,7 +38,13 @@ from payment_canary.events import (
 )
 from payment_canary.keys import KeyPurpose, StripeKeyError, validate_stripe_api_key
 from payment_canary.models import CheckResult
-from payment_canary.state import PaymentState, fetch_payment_state, require_idempotent_replay
+from payment_canary.state import (
+    PaymentState,
+    duplicate_processing_detail,
+    fetch_payment_state,
+    lost_event_detail,
+    require_idempotent_replay,
+)
 from payment_canary.stripe_api import open_stripe_client, public_stripe_error
 from payment_canary.webhooks import post_signed_webhook, require_http_url, require_webhook_secret
 
@@ -274,6 +281,13 @@ class StripeAppReplayCheck:
                 ref=ref,
                 token=webhook.state_token,
             )
+        if after.applied == 0:
+            raise CheckFailure("STATE_URL applied is 0; expected 1. " + lost_event_detail())
+        if after.applied >= 2:
+            raise CheckFailure(
+                f"STATE_URL applied is {after.applied}; expected 1. "
+                + duplicate_processing_detail(after.applied)
+            )
         if after.applied != 1:
             raise CheckFailure(f"STATE_URL applied is {after.applied}; expected 1.")
         if after.deliveries < before.deliveries + 1:
@@ -301,7 +315,8 @@ class StripeAppReplayCheck:
             if not self._wait(deadline):
                 if state.deliveries >= 1:
                     raise CheckFailure(
-                        f"STATE_URL recorded a delivery for {ref} but applied is still 0."
+                        f"STATE_URL recorded a delivery for {ref} but applied is still 0. "
+                        + lost_event_detail()
                     )
                 raise CheckFailure(
                     f"STATE_URL did not show Stripe's delivery for {ref} "

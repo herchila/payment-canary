@@ -47,7 +47,7 @@ The action accepts `run` and `self-test` only. The individual `stripe` and `mp` 
 
 ## Output
 
-Every run writes a plain-text report to stdout. Each line shows the check name, a status (`ok`, `fail`, `skipped`, or `unverified`), a one-line reason, and an `error:` line when the status is `fail`.
+Every run writes a plain-text report to stdout. Each line shows the check name, a status (`ok`, `fail`, `skipped`, or `unverified`), a one-line reason, and an `error:` line when the status is `fail`. The summary line is `N ok, N fail, N not tested`. Not tested is `skipped` plus `unverified`. When either of those is non-zero, the summary lists them in parentheses. They do not change the exit code.
 
 When `GITHUB_STEP_SUMMARY` is set, the markdown table is appended to that file as well. If `SLACK_WEBHOOK_URL` is set, a short summary is posted there. Configuration errors use the same plain-text format before a non-zero exit. Secrets, signatures, and the Slack URL are not written into the report.
 

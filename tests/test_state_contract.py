@@ -176,9 +176,9 @@ def _body(status: str = "succeeded", *, deliveries: int = 2, applied: int = 1) -
     ("payload", "expect", "snippet"),
     [
         (_body(), "ok", "applied increased by 1"),
-        (_body(applied=2), "fail", "applied increased by 2"),
-        (_body(deliveries=2, applied=0), "fail", "applied is 0"),
-        (_body(deliveries=1, applied=2), "fail", "applied increased by 2"),
+        (_body(applied=2), "fail", "Duplicate processing"),
+        (_body(deliveries=2, applied=0), "fail", "Lost event"),
+        (_body(deliveries=1, applied=2), "fail", "Duplicate processing"),
         (_body(deliveries=1), "unverified", "never reached"),
         ({"status": "succeeded", "applied": 1, "updated_at": "t"}, "unverified", "deliveries"),
         (
@@ -234,6 +234,11 @@ def test_replay_verdict_for_each_provider(
             ).run()
     assert result.status == expect
     assert snippet in result.detail
+    if snippet == "Lost event":
+        assert "applied=0" in result.detail
+        assert "Duplicate processing" not in result.detail
+    if snippet == "Duplicate processing":
+        assert "Lost event" not in result.detail
 
 
 @pytest.mark.parametrize("provider", ["stripe", "mercadopago"])

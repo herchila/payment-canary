@@ -16,7 +16,9 @@ Replay reads this object immediately before its two posts and again after them.
 A 404 on the before read is deliveries 0 and applied 0. The verdict uses the
 difference. Replaying an event the app already applied increases deliveries and
 leaves applied unchanged, and that is ok. Applying that effect twice during
-the replay fails the check, including when `status` stays `succeeded`.
+the replay fails as duplicate processing, including when `status` stays
+`succeeded`. Applied still 0 after the deliveries is a lost event: the app
+acknowledged the webhook and did not apply the payment.
 """
 
 from dataclasses import dataclass
@@ -66,6 +68,16 @@ def fetch_payment_state(
     return _parse_state(body)
 
 
+def lost_event_detail() -> str:
+    """A 2xx delivery was recorded and the payment was not applied."""
+    return "Lost event: the app acknowledged the webhook without applying the payment (applied=0)."
+
+
+def duplicate_processing_detail(applied: int) -> str:
+    """The payment effect was applied more than once."""
+    return f"Duplicate processing: the payment was applied multiple times (applied={applied})."
+
+
 def require_idempotent_replay(before: PaymentState, after: PaymentState) -> None:
     """Ok when the two posts arrived, applied grew by at most 1, and applied is not 0."""
     deliveries = after.deliveries - before.deliveries
@@ -76,14 +88,17 @@ def require_idempotent_replay(before: PaymentState, after: PaymentState) -> None
             f"(deliveries {deliveries}, applied {applied})."
         )
     if applied >= 2:
-        raise CheckFailure(f"STATE_URL applied increased by {applied} during the replay.")
+        raise CheckFailure(
+            f"STATE_URL applied increased by {applied} during the replay. "
+            + duplicate_processing_detail(applied)
+        )
     if deliveries < 2:
         raise CheckUnverified(
             f"STATE_URL deliveries increased by {deliveries} during the replay; "
             "the replay never reached the app."
         )
     if after.applied < 1:
-        raise CheckFailure("STATE_URL applied is 0 after the replay.")
+        raise CheckFailure("STATE_URL applied is 0 after the replay. " + lost_event_detail())
 
 
 def _parse_state(body: dict) -> PaymentState:
