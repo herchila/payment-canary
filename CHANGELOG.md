@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Replay failures name a lost event when the app acknowledges the webhook and `applied` stays 0, and duplicate processing when the payment is applied more than once (`applied` increased by 2 or more, or `applied` is 2 or more on the single-post replay). The run summary includes how many checks were not tested (`skipped` plus `unverified`). Exit codes are unchanged.
 - README, docs, SECURITY.md, and `examples/consumer-workflow.yml`: tags `v0` and `v0.1.0` are published; removed pre-release wording about missing tags.
 
 ## [0.1.0] - 2026-12-15

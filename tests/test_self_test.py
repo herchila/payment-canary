@@ -128,6 +128,8 @@ def test_self_test_dedup_off_fails_an_already_delivered_replay(
     assert result.exit_code == 1, result.output
     assert "stripe.replay: fail —" in result.stdout
     assert "STATE_URL applied increased by 2 during the replay." in result.stdout
+    assert "Duplicate processing" in result.stdout
+    assert "Lost event" not in result.stdout
     assert "stripe.out_of_order: ok —" in result.stdout
 
 

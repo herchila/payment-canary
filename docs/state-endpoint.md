@@ -48,11 +48,11 @@ On the two-post path, the verdict uses the difference. A 404 on the before read 
 | Verdict | When |
 | --- | --- |
 | `ok` | Δdeliveries >= 2, Δapplied <= 1, and applied after the replay is at least 1 |
-| `fail` | Δapplied >= 2, a counter decreased (`after` < `before`), applied is still 0 after the two deliveries, or the baseline read errored |
+| `fail` | Δapplied >= 2 (duplicate processing), a counter decreased (`after` < `before`), applied is still 0 after the two deliveries (lost event), or the baseline read errored |
 | `unverified` | Δdeliveries < 2, unless Δapplied >= 2, which is `fail`. Also a before or after body that is unreadable or v1 |
 | `unverified` (no GET) | `STATE_URL` is unset. The two POSTs were still 2xx. |
 
-Two applications during the replay fail the check. Each one increments `applied`, including when `status` stays `succeeded`. This does not detect an app that re-applies an old event exactly once. That replay increases applied by 1, which is also what a first apply looks like, so the check stays ok.
+Two applications during the replay fail the check as duplicate processing. Applied still 0 after the deliveries fails as a lost event: the app acknowledged the webhook and did not apply the payment. Each application increments `applied`, including when `status` stays `succeeded`. This does not detect an app that re-applies an old event exactly once. That replay increases applied by 1, which is also what a first apply looks like, so the check stays ok.
 
 Mercado Pago replay verdicts are unit-tested with mocks. On 2026-12-14, locally, against a real app with Mercado Pago sandbox, `mp roundtrip`, `mp replay`, and `mp reconcile` were ok, and replay failed when the app applied the same payment twice. The webhook was delivered by the canary's signed POST, not by Mercado Pago. Applied was counted in the app's canary recorder, not fulfillment (unverified). The lab receiver speaks Stripe.
 

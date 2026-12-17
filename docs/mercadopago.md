@@ -49,8 +49,8 @@ Authorization: Bearer <STATE_TOKEN>    # only when STATE_TOKEN is set
 A double apply fails the job. The log line from the unit tests is:
 
 ```text
-mp.replay: fail — STATE_URL applied increased by 2 during the replay.
-  error: STATE_URL applied increased by 2 during the replay.
+mp.replay: fail — STATE_URL applied increased by 2 during the replay. Duplicate processing: the payment was applied multiple times (applied=2).
+  error: STATE_URL applied increased by 2 during the replay. Duplicate processing: the payment was applied multiple times (applied=2).
 ```
 
 The process exits non-zero. On 2026-12-14 a local sandbox run against a real app printed that failure when the app applied the same payment twice, and `mp roundtrip`, `mp replay`, and `mp reconcile` were ok when it applied the payment once. The webhook was the canary's signed POST, not a POST from Mercado Pago. Applied was counted in the app's canary recorder, not fulfillment. Without `STATE_URL`, replay is `unverified` (the duplicate was accepted and idempotency was not checked). `unverified` is not `ok`, and it does not by itself fail the process.

@@ -10,7 +10,7 @@ def render_log(results: Sequence[CheckResult]) -> str:
     """Plain-text report for job logs. Status words match the markdown table."""
     lines = ["payment-canary report", ""]
     if not results:
-        lines.extend(["checks: fail — No checks ran.", "", "Summary: 0 ok, 1 fail"])
+        lines.extend(["checks: fail — No checks ran.", "", "Summary: 0 ok, 1 fail, 0 not tested"])
         return "\n".join(lines) + "\n"
     for result in results:
         status = result.status
@@ -18,13 +18,7 @@ def render_log(results: Sequence[CheckResult]) -> str:
         lines.append(f"{result.name}: {status} — {reason}")
         if status == "fail":
             lines.append(f"  error: {reason}")
-    ok, failed, skipped, unverified = _counts(results)
-    summary = f"Summary: {ok} ok, {failed} fail"
-    if skipped:
-        summary += f", {skipped} skipped"
-    if unverified:
-        summary += f", {unverified} unverified"
-    lines.extend(["", summary, ""])
+    lines.extend(["", f"Summary: {_format_summary(results)}", ""])
     return "\n".join(lines) + "\n"
 
 
@@ -46,13 +40,7 @@ def render_markdown(results: Sequence[CheckResult]) -> str:
                 detail=_cell(result.detail),
             )
         )
-    ok, failed, skipped, unverified = _counts(results)
-    summary = f"{ok} ok, {failed} fail"
-    if skipped:
-        summary += f", {skipped} skipped"
-    if unverified:
-        summary += f", {unverified} unverified"
-    lines.extend(["", f"**{summary}**", ""])
+    lines.extend(["", f"**{_format_summary(results)}**", ""])
     return "\n".join(lines)
 
 
@@ -73,6 +61,21 @@ def emit_report(
 
 def _one_line(detail: str) -> str:
     return " ".join(detail.split())
+
+
+def _format_summary(results: Sequence[CheckResult]) -> str:
+    """`ok` and `fail`, plus `not tested` (skipped and unverified combined)."""
+    ok, failed, skipped, unverified = _counts(results)
+    not_tested = skipped + unverified
+    summary = f"{ok} ok, {failed} fail, {not_tested} not tested"
+    listed: list[str] = []
+    if skipped:
+        listed.append(f"{skipped} skipped")
+    if unverified:
+        listed.append(f"{unverified} unverified")
+    if listed:
+        summary += f" ({', '.join(listed)})"
+    return summary
 
 
 def _counts(results: Sequence[CheckResult]) -> tuple[int, int, int, int]:

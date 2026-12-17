@@ -11,14 +11,14 @@ def test_render_marks_ok_and_fail_and_escapes_the_table() -> None:
     )
     assert "| stripe.roundtrip | ok | 1.23s | PaymentIntent pi_1 succeeded |" in markdown
     assert "| other | fail | 0.40s | failed \\| like this |" in markdown
-    assert "**1 ok, 1 fail**" in markdown
+    assert "**1 ok, 1 fail, 0 not tested**" in markdown
     assert "\ny sigue" not in markdown
 
 
 def test_render_empty() -> None:
     markdown = render_markdown([])
     assert "No checks ran." in markdown
-    assert "**0 ok, 0 fail**" in markdown
+    assert "**0 ok, 0 fail, 0 not tested**" in markdown
 
 
 def test_render_log_uses_ok_and_failure_error_line() -> None:
@@ -39,7 +39,7 @@ def test_render_log_uses_ok_and_failure_error_line() -> None:
     assert "stripe.replay: unverified — STATE_URL is unverified" in log
     assert "config: fail — STRIPE_API_KEY is empty." in log
     assert "  error: STRIPE_API_KEY is empty." in log
-    assert "Summary: 1 ok, 1 fail, 1 unverified" in log
+    assert "Summary: 1 ok, 1 fail, 1 not tested (1 unverified)" in log
 
 
 def test_emit_writes_log_to_stdout_when_summary_is_unset() -> None:
