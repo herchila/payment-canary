@@ -10,6 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - README, docs, SECURITY.md, and `examples/consumer-workflow.yml`: tags `v0` and `v0.1.0` are published; removed pre-release wording about missing tags.
+- README: document `self-test` as a no-Stripe-account try path; link from `docs/configuration.md`.
+- `docs/state-endpoint.md`: state that the real-app `stripe.replay` path was verified in Stripe test mode against `examples/stripe-app`, and distinguish it from `self-test`.
 
 ## [0.1.0] - 2026-12-15
 
