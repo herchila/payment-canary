@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `stripe.signature_checks` posts one synthetic `payment_intent.succeeded` with an invalid signature, with no `Stripe-Signature` header, and with a timestamp 600 seconds old. Each response must be HTTP 4xx. When `STATE_URL` is set, `applied` must not change. A 2xx or 5xx fails. No PaymentIntent is created. An empty `WEBHOOK_URL` or `STRIPE_WEBHOOK_SECRET` skips the check.
+
 ### Changed
 
 - README, docs, SECURITY.md, and `examples/consumer-workflow.yml`: tags `v0` and `v0.1.0` are published; removed pre-release wording about missing tags.

@@ -17,6 +17,7 @@ In the Dashboard, test mode, subscribe `WEBHOOK_URL` only to `payment_intent.suc
 - `stripe out-of-order` sends `payment_intent.succeeded` before `payment_intent.created`. It is ok only when `status` is `succeeded`. It is skipped when `STATE_URL` is empty.
 - `stripe failed-deliveries` reads failed or overdue deliveries from the last 24 hours.
 - `stripe drift` compares the endpoint `api_version` with `PAYMENT_CANARY_STRIPE_API_VERSION`.
+- `stripe signature-checks` posts one synthetic `payment_intent.succeeded` with a bad signature, with no signature, and with a timestamp 600 seconds old. Each response must be HTTP 4xx. When `STATE_URL` is set, `applied` must stay unchanged. It is skipped when `WEBHOOK_URL` or `STRIPE_WEBHOOK_SECRET` is empty.
 
 In Stripe test mode against the disposable example app (`examples/stripe-app`), not CI: replay was ok at `applied` 1; with `DEDUP_DISABLED=1` replay failed at `applied` 2; `stripe out-of-order` was ok and `STATE_URL` `status` stayed `succeeded`.
 

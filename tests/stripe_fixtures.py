@@ -1,10 +1,12 @@
 """Minimal Stripe API responses for tests. There are no real keys."""
 
 import re
+import time
 from collections.abc import Callable
 
 import httpx
 import respx
+import stripe
 
 SK_TEST = "sk_test_512345678901234567890abc"
 RK_TEST = "rk_test_512345678901234567890abc"
@@ -94,6 +96,23 @@ def webhook_endpoint_list(*endpoints: dict, has_more: bool = False) -> dict:
         "has_more": has_more,
         "url": "/v1/webhook_endpoints",
     }
+
+
+def mock_webhook_signature_gate(url: str, secret: str, *, ok_status: int = 204) -> None:
+    """2xx only for a fresh signature of `secret`. Other posts are HTTP 400."""
+
+    def _respond(request: httpx.Request) -> httpx.Response:
+        header = request.headers.get("Stripe-Signature", "")
+        try:
+            fresh = int(header.split(",", 1)[0][2:]) >= int(time.time()) - 300
+            stripe.WebhookSignature.verify_header(
+                request.content.decode(), header, secret, tolerance=None
+            )
+        except (ValueError, stripe.SignatureVerificationError):
+            fresh = False
+        return httpx.Response(ok_status if header and fresh else 400)
+
+    respx.post(url).mock(side_effect=_respond)
 
 
 def install(

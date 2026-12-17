@@ -6,7 +6,15 @@ import respx
 from typer.testing import CliRunner
 
 from payment_canary.cli import app
-from tests.stripe_fixtures import RK_LIVE, SK_LIVE, SK_TEST, event, install, webhook_endpoint
+from tests.stripe_fixtures import (
+    RK_LIVE,
+    SK_LIVE,
+    SK_TEST,
+    event,
+    install,
+    mock_webhook_signature_gate,
+    webhook_endpoint,
+)
 
 WEBHOOK_URL = "https://webhook.test/stripe"
 WEBHOOK_SECRET = "whsec_test_secret_value_123456"
@@ -23,7 +31,7 @@ def test_success_exits_zero(args: list[str]) -> None:
             env["WEBHOOK_URL"] = WEBHOOK_URL
             env["STRIPE_WEBHOOK_SECRET"] = WEBHOOK_SECRET
             env["PAYMENT_CANARY_STRIPE_API_VERSION"] = "2026-11-18.endive"
-            respx.post(WEBHOOK_URL).mock(return_value=httpx.Response(204))
+            mock_webhook_signature_gate(WEBHOOK_URL, WEBHOOK_SECRET)
         result = runner.invoke(app, args, env=env)
 
     assert result.exit_code == 0, result.output
@@ -35,6 +43,7 @@ def test_success_exits_zero(args: list[str]) -> None:
         assert "stripe.out_of_order: skipped —" in result.stdout
         assert "stripe.failed_deliveries: ok —" in result.stdout
         assert "stripe.drift: ok —" in result.stdout
+        assert "stripe.signature_checks: ok —" in result.stdout
         assert "idempotency is unverified" in result.stdout
         assert "1 unverified" in result.stdout
     else:
@@ -160,7 +169,7 @@ def test_summary_file_receives_the_report(tmp_path: Path) -> None:
     summary.write_text("earlier\n", encoding="utf-8")
     with respx.mock:
         install()
-        respx.post(WEBHOOK_URL).mock(return_value=httpx.Response(204))
+        mock_webhook_signature_gate(WEBHOOK_URL, WEBHOOK_SECRET)
         result = runner.invoke(
             app,
             ["run"],
