@@ -8,7 +8,7 @@ Creating a payment accepts a legacy `TEST-` token, or an `APP_USR-` token only a
 
 About two minutes, in your application repository. Use a sandbox token only. The action installs itself from `github.action_path`. Do not check this repository out, and do not start `examples/receiver` (that process speaks Stripe only).
 
-In workflows use `uses: herchila/payment-canary@v0`, or pin `@v0.1.0`. See [release-v0.1.0.md](release-v0.1.0.md). From a checkout of this repository: `uv sync --locked --all-groups`, then `uv run payment-canary run`.
+In workflows use `uses: herchila/payment-canary@v0`, or pin `@v0.2.0`. See [release-v0.1.0.md](release-v0.1.0.md). From a checkout of this repository: `uv sync --locked --all-groups`, then `uv run payment-canary run`.
 
 ```yaml
 name: payment-canary

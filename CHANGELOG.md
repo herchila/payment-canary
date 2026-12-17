@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-17
+
 ### Added
 
 - `stripe.signature_checks` posts one synthetic `payment_intent.succeeded` with an invalid signature, with no `Stripe-Signature` header, and with a timestamp 600 seconds old. Each response must be HTTP 4xx. When `STATE_URL` is set, `applied` must not change. A 2xx or 5xx fails. No PaymentIntent is created. An empty `WEBHOOK_URL` or `STRIPE_WEBHOOK_SECRET` skips the check.
@@ -15,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Replay failures name a lost event when the app acknowledges the webhook and `applied` stays 0, and duplicate processing when the payment is applied more than once (`applied` increased by 2 or more, or `applied` is 2 or more on the single-post replay). The run summary includes how many checks were not tested (`skipped` plus `unverified`). Exit codes are unchanged.
+- `stripe.concurrent_replay` now uses the same `Lost event` and `Duplicate processing` messages as the other replay checks.
 - README, docs, SECURITY.md, and `examples/consumer-workflow.yml`: tags `v0` and `v0.1.0` are published; removed pre-release wording about missing tags.
 - README: document `self-test` as a no-Stripe-account try path; link from `docs/configuration.md`.
 - `docs/state-endpoint.md`: state that the real-app `stripe.replay` path was verified in Stripe test mode against `examples/stripe-app`, and distinguish it from `self-test`.

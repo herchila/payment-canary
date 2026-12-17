@@ -77,8 +77,13 @@ def test_mocked_burst_passes_fails_and_skips_without_crashing() -> None:
     assert (
         raced.ok is False and raced.unverified is False and "applied increased by 3" in raced.detail
     )
+    assert "Duplicate processing" in raced.detail and "applied=3" in raced.detail
+    assert "Lost event" not in raced.detail
+    _assert_no_secrets(raced.detail)
     lost, _ = _run(_settings(STATE_URL=STATE_URL), None, _state(3, 0))
     assert lost.ok is False and "applied is 0" in lost.detail and "expected 1" in lost.detail
+    assert "Lost event" in lost.detail and "Duplicate processing" not in lost.detail
+    _assert_no_secrets(lost.detail)
     missing, sent = _run(_settings(), None, None)
     assert (
         missing.unverified is True
@@ -96,13 +101,22 @@ def test_racy_handler_fails_concurrent_replay_and_passes_sequential(tmp_path: Pa
     burst = _against(tmp_path / "race.sqlite3", race=True, check=StripeConcurrentReplayCheck)
     increased = int(burst.detail.split("applied increased by ", 1)[1].split(" ", 1)[0])
     assert burst.ok is False and burst.unverified is False and increased >= 2
-    assert SECRET not in burst.detail
+    assert "Duplicate processing" in burst.detail and "Lost event" not in burst.detail
+    _assert_no_secrets(burst.detail)
 
 
 def test_atomic_handler_passes_concurrent_replay(tmp_path: Path) -> None:
     result = _against(tmp_path / "ok.sqlite3", race=False, check=StripeConcurrentReplayCheck)
     assert result.ok is True and "deliveries increased by 3" in result.detail
     assert "applied increased by 1" in result.detail
+
+
+def _assert_no_secrets(detail: str) -> None:
+    assert SECRET not in detail
+    assert TOKEN not in detail
+    assert "STRIPE_WEBHOOK_SECRET" not in detail
+    assert "STATE_TOKEN" not in detail
+    assert "v1=" not in detail
 
 
 def _against(db: Path, *, race: bool, check: type):
