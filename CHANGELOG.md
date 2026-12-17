@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `stripe.signature_checks` posts one synthetic `payment_intent.succeeded` with an invalid signature, with no `Stripe-Signature` header, and with a timestamp 600 seconds old. Each response must be HTTP 4xx. When `STATE_URL` is set, `applied` must not change. A 2xx or 5xx fails. No PaymentIntent is created. An empty `WEBHOOK_URL` or `STRIPE_WEBHOOK_SECRET` skips the check.
+
 ### Changed
 
 - Replay failures name a lost event when the app acknowledges the webhook and `applied` stays 0, and duplicate processing when the payment is applied more than once (`applied` increased by 2 or more, or `applied` is 2 or more on the single-post replay). The run summary includes how many checks were not tested (`skipped` plus `unverified`). Exit codes are unchanged.

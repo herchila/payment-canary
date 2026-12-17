@@ -10,7 +10,14 @@ from payment_canary.catalog import RunCatalog
 from payment_canary.checks.stripe_replay import StripeReplayCheck
 from payment_canary.config import Settings
 from payment_canary.runner import run_checks
-from tests.stripe_fixtures import RK_LIVE, SK_LIVE, SK_TEST, event, install
+from tests.stripe_fixtures import (
+    RK_LIVE,
+    SK_LIVE,
+    SK_TEST,
+    event,
+    install,
+    mock_webhook_signature_gate,
+)
 
 WEBHOOK_URL = "https://webhook.test/stripe"
 STATE_URL = "https://state.test/payments"
@@ -270,7 +277,7 @@ def test_run_creates_one_payment_and_skips_out_of_order_without_state() -> None:
     output = _Buffer()
     with respx.mock:
         install()
-        respx.post(WEBHOOK_URL).mock(return_value=httpx.Response(200))
+        mock_webhook_signature_gate(WEBHOOK_URL, SECRET, ok_status=200)
         code = run_checks(
             _settings(PAYMENT_CANARY_STRIPE_API_VERSION="2026-11-18.endive"),
             clock=FakeClock(),
@@ -285,9 +292,10 @@ def test_run_creates_one_payment_and_skips_out_of_order_without_state() -> None:
         webhooks = _webhook_posts()
     assert code == 0
     assert len(creates) == 1
-    assert len(webhooks) == 2
+    assert len(webhooks) == 5
     text = output.getvalue()
     assert "stripe.replay: unverified —" in text
+    assert "stripe.signature_checks: ok —" in text
     assert "stripe.out_of_order: skipped —" in text
     assert "1 skipped" in text
     assert "1 unverified" in text

@@ -11,7 +11,7 @@ from payment_canary.checks.mp_roundtrip import MercadoPagoRoundtripCheck
 from payment_canary.cli import app
 from payment_canary.config import Settings
 from payment_canary.mp_signature import manifest
-from tests.stripe_fixtures import SK_TEST, install
+from tests.stripe_fixtures import SK_TEST, install, mock_webhook_signature_gate
 
 API = "https://api.mercadopago.com"
 WEBHOOK = "https://webhook.test/mercadopago"
@@ -578,5 +578,8 @@ def _stripe_run_env(**overrides: str) -> dict[str, str]:
         "GITHUB_STEP_SUMMARY": "",
     }
     env.update(overrides)
-    respx.post("https://webhook.test/stripe").mock(return_value=httpx.Response(204))
+    mock_webhook_signature_gate(
+        "https://webhook.test/stripe",
+        env["STRIPE_WEBHOOK_SECRET"],
+    )
     return env

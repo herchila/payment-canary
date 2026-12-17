@@ -15,6 +15,7 @@ from payment_canary.checks.stripe_failed_deliveries import StripeFailedDeliverie
 from payment_canary.checks.stripe_out_of_order import StripeOutOfOrderCheck
 from payment_canary.checks.stripe_replay import replay_check
 from payment_canary.checks.stripe_roundtrip import StripeRoundtripCheck
+from payment_canary.checks.stripe_signature import StripeSignatureCheck
 from payment_canary.clock import Clock, SystemClock
 from payment_canary.config import Settings
 
@@ -41,6 +42,7 @@ def build_checks(
                 StripeOutOfOrderCheck(settings, clock=active_clock, catalog=shared),
                 StripeFailedDeliveriesCheck(settings, clock=active_clock),
                 StripeDriftCheck(settings, clock=active_clock),
+                StripeSignatureCheck(settings),
             ]
         )
     if settings.mp.enabled:

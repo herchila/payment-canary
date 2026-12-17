@@ -34,7 +34,7 @@ Names and defaults: [configuration.md](configuration.md). The action inputs are 
 | --- | --- |
 | `STRIPE_API_KEY` | `rk_test_` or `sk_test_`. Required when these checks run. |
 | `STRIPE_WEBHOOK_SECRET` | Dashboard `whsec_` for `WEBHOOK_URL`. |
-| `WEBHOOK_URL` | Public URL Stripe calls. Roundtrip and drift use it. Replay and out-of-order use it when `REPLAY_WEBHOOK_URL` is empty. |
+| `WEBHOOK_URL` | Public URL Stripe calls. Roundtrip, drift, and signature checks use it. Replay and out-of-order use it when `REPLAY_WEBHOOK_URL` is empty. |
 | `REPLAY_WEBHOOK_URL` | Leave empty on a real app so replay uses `WEBHOOK_URL`. The lab demo points it at the local receiver. |
 | `STATE_URL` | Snapshot the checks read. |
 | `STATE_TOKEN` | Optional bearer. Sent as `Authorization` and not logged. |
@@ -54,6 +54,7 @@ uv run payment-canary stripe replay
 uv run payment-canary stripe out-of-order
 uv run payment-canary stripe failed-deliveries
 uv run payment-canary stripe drift
+uv run payment-canary stripe signature-checks
 ```
 
 `run` executes the configured checks. The action accepts `run` and `self-test` only. `self-test` does not call Stripe.
@@ -113,6 +114,10 @@ Reads webhook endpoints and compares `api_version` with `PAYMENT_CANARY_STRIPE_A
 Pass: the chosen enabled endpoint's `api_version` equals that value.
 
 Fail: the value is empty, the endpoint version differs or is unset, `WEBHOOK_URL` matches none or more than one enabled endpoint, or a livemode endpoint is selected. With no `WEBHOOK_URL`, exactly one enabled endpoint is required.
+
+### stripe signature-checks
+
+Posts one synthetic `payment_intent.succeeded` (`pi_canary_sigcheck_...`) three times: a `whsec_wrong_...` signature, no `Stripe-Signature` header, and a signature 600 seconds old. It does not create a PaymentIntent. Pass when every response is HTTP 400–499 and, if `STATE_URL` is set, `applied` is unchanged. A 2xx or 5xx fails, and so does a change in `applied`. Skipped when `WEBHOOK_URL` or `STRIPE_WEBHOOK_SECRET` is empty. The secret and signature are not logged.
 
 ## STATE_URL
 

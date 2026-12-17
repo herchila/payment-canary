@@ -17,6 +17,7 @@ from payment_canary.checks.stripe_failed_deliveries import StripeFailedDeliverie
 from payment_canary.checks.stripe_out_of_order import StripeOutOfOrderCheck
 from payment_canary.checks.stripe_replay import StripeReplayCheck, replay_check
 from payment_canary.checks.stripe_roundtrip import StripeRoundtripCheck
+from payment_canary.checks.stripe_signature import StripeSignatureCheck
 from payment_canary.config import ConfigError, Settings
 from payment_canary.events import build_payment_intent_event
 from payment_canary.models import CheckResult
@@ -117,6 +118,14 @@ def stripe_drift() -> None:
     """Fail when a webhook endpoint api_version differs from the pinned value."""
     settings = _settings()
     code = run_checks(settings, checks=[StripeDriftCheck(settings)])
+    raise typer.Exit(code=code)
+
+
+@stripe_app.command("signature-checks")
+def stripe_signature_checks() -> None:
+    """POST a synthetic event with a bad, missing, and stale signature."""
+    settings = _settings()
+    code = run_checks(settings, checks=[StripeSignatureCheck(settings)])
     raise typer.Exit(code=code)
 
 
