@@ -12,7 +12,12 @@ from payment_canary.checks.stripe_replay import StripeReplayCheck
 from payment_canary.config import Settings
 from payment_canary.events import payload_is_livemode, payment_intent_id_from_payload
 from payment_canary.models import CheckResult
-from payment_canary.state import PaymentState, fetch_payment_state
+from payment_canary.state import (
+    PaymentState,
+    duplicate_processing_detail,
+    fetch_payment_state,
+    lost_event_detail,
+)
 from payment_canary.webhooks import post_signed_webhook, require_http_url, require_webhook_secret
 
 CHECK_NAME = "stripe.concurrent_replay"
@@ -123,11 +128,13 @@ def _require_concurrent(before: PaymentState, after: PaymentState, copies: int) 
         )
     if applied >= 2:
         raise CheckFailure(
-            f"STATE_URL applied increased by {applied} during the concurrent replay."
+            f"STATE_URL applied increased by {applied} during the concurrent replay. "
+            + duplicate_processing_detail(applied)
         )
-    if before.applied == 0 and after.applied != 1:
+    if before.applied == 0 and after.applied == 0:
         raise CheckFailure(
-            f"STATE_URL applied is {after.applied} after the concurrent replay; expected 1."
+            f"STATE_URL applied is {after.applied} after the concurrent replay; expected 1. "
+            + lost_event_detail()
         )
     if deliveries < copies:
         raise CheckUnverified(

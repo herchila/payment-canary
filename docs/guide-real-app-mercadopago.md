@@ -62,7 +62,7 @@ A database sketch is in [state-endpoint.md](state-endpoint.md). It is not the la
 ## Trigger the workflow
 
 1. Copy [`examples/consumer-workflow.yml`](../examples/consumer-workflow.yml) into the application repository as `.github/workflows/payment-canary.yml`.
-2. Use `uses: herchila/payment-canary@v0` or pin `@v0.1.0`. See [release-v0.1.0.md](release-v0.1.0.md).
+2. Use `uses: herchila/payment-canary@v0` or pin `@v0.2.0`. See [release-v0.1.0.md](release-v0.1.0.md).
 3. In the application repository, open Actions, select the workflow, and run it.
 
 The demo workflow in this repository is a different file. It points `STATE_URL` at the lab receiver and will not tell you what your app stored.
