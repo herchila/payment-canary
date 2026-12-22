@@ -60,6 +60,7 @@ def test_ci_actions_run_on_node_24_generations() -> None:
     assert "secrets.WEBHOOK_URL" in deployed
     assert "REPLAY_WEBHOOK_URL: ${{ inputs.replay-webhook-url }}" in action
     assert "PAYMENT_CANARY_COMMAND: ${{ inputs.command }}" in action
+    assert "PAYMENT_CANARY_OFFLINE:" not in action
     assert "self-test)" in action
     assert "working-directory: ${{ github.action_path }}" in action
     assert "UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/payment-canary-venv" in action
