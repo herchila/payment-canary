@@ -6,10 +6,11 @@ payment-canary creates test payments and sends webhook traffic at a URL you conf
 
 | Version | Supported |
 | --- | --- |
+| 0.3.x | yes |
 | 0.2.x | yes |
 | 0.1.x | yes |
 
-`v0` tracks compatible 0.x releases. `v0.1.0` is published and covers 0.1.0. Pin `@v0.2.0` for 0.2.0. See [docs/release-v0.1.0.md](docs/release-v0.1.0.md). A breaking change to the `STATE_URL` contract or to the action inputs is a new major version, outside 0.x.
+`v0` tracks compatible 0.x releases. `v0.1.0` is published and covers 0.1.0. Pin `@v0.3.0` for 0.3.0. See [docs/release-v0.1.0.md](docs/release-v0.1.0.md). A breaking change to the `STATE_URL` contract or to the action inputs is a new major version, outside 0.x.
 
 ## Reporting a vulnerability
 
