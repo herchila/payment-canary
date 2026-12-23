@@ -27,6 +27,7 @@ def run_checks(
     env: Mapping[str, str] | None = None,
     stdout: TextIO | None = None,
     clock: Clock | None = None,
+    banner: str = "",
 ) -> int:
     try:
         reject_live_stripe_key(settings.stripe.api_key)
@@ -42,6 +43,7 @@ def run_checks(
             ],
             env=env,
             stdout=stdout,
+            banner=banner,
         )
     selected = list(checks) if checks is not None else build_checks(settings, clock=clock)
     results = [_run_one(check) for check in selected]
@@ -50,6 +52,7 @@ def run_checks(
         results,
         environment,
         timeout_seconds=settings.stripe.http_timeout_seconds,
+        banner=banner,
     )
     if slack_result is not None:
         results.append(slack_result)
@@ -62,7 +65,7 @@ def run_checks(
                 duration_seconds=0.0,
             )
         ]
-    return _report(results, env=env, stdout=stdout)
+    return _report(results, env=env, stdout=stdout, banner=banner)
 
 
 def _report(
@@ -70,14 +73,15 @@ def _report(
     *,
     env: Mapping[str, str] | None,
     stdout: TextIO | None,
+    banner: str = "",
 ) -> int:
     environment = os.environ if env is None else env
     output = sys.stdout if stdout is None else stdout
     try:
-        emit_report(results, env=environment, stdout=output)
+        emit_report(results, env=environment, stdout=output, banner=banner)
     except OSError as exc:
         sys.stderr.write(f"Could not write the report to GITHUB_STEP_SUMMARY: {exc}\n")
-        output.write(render_log(results))
+        output.write(render_log(results, banner=banner))
         return 1
     if any(_is_failure(result) for result in results):
         return 1

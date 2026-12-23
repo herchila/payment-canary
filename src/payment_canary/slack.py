@@ -15,6 +15,7 @@ def deliver_slack(
     env: Mapping[str, str],
     *,
     timeout_seconds: float,
+    banner: str = "",
 ) -> CheckResult | None:
     """POST a short summary when `SLACK_WEBHOOK_URL` is set. Otherwise do nothing."""
     url = env.get("SLACK_WEBHOOK_URL", "").strip()
@@ -27,7 +28,7 @@ def deliver_slack(
             detail="SLACK_WEBHOOK_URL must be an https URL.",
             duration_seconds=0.0,
         )
-    text = _short_text(results)
+    text = _short_text(results, banner=banner)
     try:
         response = httpx.post(
             url,
@@ -58,13 +59,15 @@ def deliver_slack(
     )
 
 
-def _short_text(results: Sequence[CheckResult]) -> str:
-    report = render_markdown(results)
+def _short_text(results: Sequence[CheckResult], *, banner: str = "") -> str:
+    report = render_markdown(results, banner=banner)
     summary = ""
     for line in report.splitlines():
         if line.startswith("**") and line.endswith("**"):
             summary = line.strip("*")
     lines = ["payment-canary: " + (summary or "no summary")]
+    if banner:
+        lines.append(banner)
     for result in results:
         detail = " ".join(result.detail.split())
         lines.append(f"{result.status} {result.name}: {detail[:180]}")

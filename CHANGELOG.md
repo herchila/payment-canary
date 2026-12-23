@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Opt-in offline `run`: `payment-canary run --offline` or `PAYMENT_CANARY_OFFLINE=1`. `--offline` wins over the env var. The env var accepts only `1` or `0`. Offline signs synthetic events locally, reuses replay, concurrent replay, out-of-order, and signature checks, and does not call Stripe or Mercado Pago. Round trip, failed deliveries, and drift are reported as not tested. Event ids and default payment ids are unique per run. `PAYMENT_CANARY_REPLAY_PAYMENT_INTENT_ID` and `PAYMENT_CANARY_CONCURRENT_REPLAY_PAYMENT_INTENT_ID` select seeded payments for those checks; `PAYMENT_CANARY_PAYMENT_INTENT_ID` still selects the out-of-order payment. The app must have those payments seeded and in a fresh state. Offline does not prove that Stripe can reach the webhook, that the endpoint secret matches the Dashboard, or that real Stripe payloads are handled. Without `STATE_URL` the report does not claim the business effect was verified. The composite action can enable this through the env var.
+
+### Changed
+
+- README, `docs/configuration.md`, and `docs/ci.md`: `v0.2.0` is the current published tag and `v0` points to it. Historical `v0.1.0` release notes are unchanged.
+
 ## [0.2.0] - 2026-12-17
 
 ### Added

@@ -19,7 +19,10 @@ Python 3.12 and [uv](https://docs.astral.sh/uv/).
 | `STATE_URL` | — | Optional. Shared by Stripe and Mercado Pago. See [the contract](state-endpoint.md). |
 | `STATE_TOKEN` | — | Optional bearer token for `STATE_URL`. Sent as `Authorization` and never logged. |
 | `PAYMENT_CANARY_EVENT_ID` | — | Optional Stripe event to replay instead of the one from the round trip. |
-| `PAYMENT_CANARY_PAYMENT_INTENT_ID` | — | Optional PaymentIntent for the out-of-order check. |
+| `PAYMENT_CANARY_PAYMENT_INTENT_ID` | — | Optional PaymentIntent for the out-of-order check. In offline mode this is the out-of-order payment; seed it in a fresh state. |
+| `PAYMENT_CANARY_OFFLINE` | off | Set to `1` to run `payment-canary run` offline. `0` or empty keeps the default. Any other value fails. `--offline` enables offline even when this is `0`. |
+| `PAYMENT_CANARY_REPLAY_PAYMENT_INTENT_ID` | generated | Offline sequential replay payment. Seed it in a fresh state when the app ignores unknown payments. Must differ from the other offline payment ids. |
+| `PAYMENT_CANARY_CONCURRENT_REPLAY_PAYMENT_INTENT_ID` | generated | Offline concurrent-replay payment. Same seeding rule. Must differ from the other offline payment ids. |
 | `PAYMENT_CANARY_EXPECTED_STATUS` | `succeeded` | Status out-of-order expects from `STATE_URL`. The check is ok only when `status` equals this value. |
 | `PAYMENT_CANARY_STRIPE_API_VERSION` | — | API version the drift check expects on the webhook endpoint. |
 | `SLACK_WEBHOOK_URL` | — | Optional https Slack incoming webhook. A short summary is posted. The URL is not logged. |
@@ -42,6 +45,8 @@ Stripe:
 - `stripe failed-deliveries` lists the last 24 hours of events whose delivery failed or is still pending past the timeout.
 - `stripe drift` compares a webhook endpoint's `api_version` with `PAYMENT_CANARY_STRIPE_API_VERSION`.
 - `stripe signature-checks` posts a synthetic event with a bad signature, no signature, and a 600-second-old timestamp. Each response must be HTTP 4xx.
+
+`run --offline` (or `PAYMENT_CANARY_OFFLINE=1`) does not call Stripe or Mercado Pago. It reuses replay, concurrent replay, out-of-order, and signature checks with locally signed synthetic events. Round trip, failed deliveries, and drift are reported as not tested. Default payment ids and event ids are unique per run. Configure the three payment-id variables when the app must already know the payment, and keep those payments seeded and fresh. Offline does not prove that Stripe can reach the webhook, that the endpoint secret matches the Dashboard, or that real Stripe payloads are handled. Without `STATE_URL`, replay and concurrent replay stay unverified. The composite action reads `PAYMENT_CANARY_OFFLINE` from the caller environment.
 
 `self-test` does not call Stripe. It signs one synthetic `succeeded` event, posts it once, then runs replay (the same event, twice) and the out-of-order pair against `REPLAY_WEBHOOK_URL`. That first POST does not follow redirects. A 3xx response fails the command, the same way any other non-2xx webhook POST fails. With dedup, replay is ok because the handler does not apply the succeeded effect again, so `applied` does not increase. With dedup off, each replay post applies that effect again, `status` stays `succeeded`, `applied` increases by 2, and the check fails. Out-of-order requires status `succeeded`. `STRIPE_API_KEY` is not used. The `stripe-api-key` action input is optional for `self-test` and for a Mercado Pago-only `run`. Step-by-step local run with the lab receiver and no Stripe account: [README](../README.md#try-without-stripe-self-test). Mercado Pago checks are unit-tested with mocks. On 2026-12-14, locally, against a real app with Mercado Pago sandbox, `mp roundtrip`, `mp replay`, and `mp reconcile` were ok, and replay failed when the app applied the same payment twice. The webhook was delivered by the canary's signed POST, not by Mercado Pago. Applied was counted in the app's canary recorder, not fulfillment (unverified).
 

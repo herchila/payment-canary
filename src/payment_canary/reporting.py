@@ -6,9 +6,11 @@ from typing import TextIO
 from payment_canary.models import CheckResult
 
 
-def render_log(results: Sequence[CheckResult]) -> str:
+def render_log(results: Sequence[CheckResult], *, banner: str = "") -> str:
     """Plain-text report for job logs. Status words match the markdown table."""
     lines = ["payment-canary report", ""]
+    if banner:
+        lines.extend([banner, ""])
     if not results:
         lines.extend(["checks: fail — No checks ran.", "", "Summary: 0 ok, 1 fail, 0 not tested"])
         return "\n".join(lines) + "\n"
@@ -22,13 +24,19 @@ def render_log(results: Sequence[CheckResult]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def render_markdown(results: Sequence[CheckResult]) -> str:
+def render_markdown(results: Sequence[CheckResult], *, banner: str = "") -> str:
     lines = [
         "# payment-canary",
         "",
-        "| Check | Status | Duration | Detail |",
-        "| --- | --- | --- | --- |",
     ]
+    if banner:
+        lines.extend([banner, ""])
+    lines.extend(
+        [
+            "| Check | Status | Duration | Detail |",
+            "| --- | --- | --- | --- |",
+        ]
+    )
     if not results:
         lines.append("| — | fail | 0.00s | No checks ran. |")
     for result in results:
@@ -49,14 +57,15 @@ def emit_report(
     *,
     env: Mapping[str, str],
     stdout: TextIO,
+    banner: str = "",
 ) -> None:
     """Write the plain-text report to stdout and append markdown to GITHUB_STEP_SUMMARY."""
-    stdout.write(render_log(results))
+    stdout.write(render_log(results, banner=banner))
     path = env.get("GITHUB_STEP_SUMMARY", "").strip()
     if not path:
         return
     with open(path, "a", encoding="utf-8") as handle:
-        handle.write(render_markdown(results))
+        handle.write(render_markdown(results, banner=banner))
 
 
 def _one_line(detail: str) -> str:

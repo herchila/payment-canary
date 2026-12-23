@@ -46,6 +46,8 @@ class WebhookSettings:
     state_token: str
     event_id: str
     payment_intent_id: str
+    replay_payment_intent_id: str
+    concurrent_replay_payment_intent_id: str
     expected_status: str
 
     def replay_url_name(self) -> str:
@@ -75,6 +77,7 @@ class Settings:
     webhook: WebhookSettings
     slack_webhook_url: str
     mp: MercadoPagoSettings
+    offline: bool
 
     def runs_stripe_checks(self) -> bool:
         """Stripe is selected when its key is set, or when Mercado Pago is not.
@@ -123,9 +126,16 @@ class Settings:
                 state_token=_state_token(source.get("STATE_TOKEN")),
                 event_id=source.get("PAYMENT_CANARY_EVENT_ID", "").strip(),
                 payment_intent_id=source.get("PAYMENT_CANARY_PAYMENT_INTENT_ID", "").strip(),
+                replay_payment_intent_id=source.get(
+                    "PAYMENT_CANARY_REPLAY_PAYMENT_INTENT_ID", ""
+                ).strip(),
+                concurrent_replay_payment_intent_id=source.get(
+                    "PAYMENT_CANARY_CONCURRENT_REPLAY_PAYMENT_INTENT_ID", ""
+                ).strip(),
                 expected_status=_expected_status(source.get("PAYMENT_CANARY_EXPECTED_STATUS")),
             ),
             slack_webhook_url=source.get("SLACK_WEBHOOK_URL", "").strip(),
+            offline=_offline_flag(source.get("PAYMENT_CANARY_OFFLINE")),
             mp=MercadoPagoSettings(
                 access_token=source.get("MP_ACCESS_TOKEN", "").strip(),
                 webhook_secret=source.get("MP_WEBHOOK_SECRET", "").strip(),
@@ -135,6 +145,22 @@ class Settings:
                 amount=_mp_amount(source.get("PAYMENT_CANARY_MP_AMOUNT")),
             ),
         )
+
+
+def _offline_flag(raw: str | None) -> bool:
+    """`PAYMENT_CANARY_OFFLINE` is off unless it is exactly `1`.
+
+    Empty and `0` keep the default Stripe test-mode run. Any other value is
+    rejected so a typo cannot silently leave offline mode on or off.
+    """
+    if raw is None or raw.strip() == "":
+        return False
+    value = raw.strip()
+    if value == "1":
+        return True
+    if value == "0":
+        return False
+    raise ConfigError(f"PAYMENT_CANARY_OFFLINE must be 1 or 0. Got: {raw!r}.")
 
 
 def _state_token(raw: str | None) -> str:

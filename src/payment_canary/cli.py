@@ -22,6 +22,7 @@ from payment_canary.checks.stripe_signature import StripeSignatureCheck
 from payment_canary.config import ConfigError, Settings
 from payment_canary.events import build_payment_intent_event
 from payment_canary.models import CheckResult
+from payment_canary.offline import build_offline_checks, offline_banner
 from payment_canary.reporting import emit_report, render_log
 from payment_canary.runner import run_checks
 from payment_canary.webhooks import post_signed_webhook, require_http_url, require_webhook_secret
@@ -163,10 +164,24 @@ def mp_reconcile() -> None:
 
 
 @app.command("run")
-def run() -> None:
+def run(
+    offline: bool = typer.Option(
+        False,
+        "--offline",
+        help="Sign synthetic events locally. Do not call Stripe or Mercado Pago.",
+    ),
+) -> None:
     """Run every available check. Mercado Pago checks run only when MP_ACCESS_TOKEN is set."""
     settings = _settings()
-    code = run_checks(settings)
+    if offline or settings.offline:
+        try:
+            checks = build_offline_checks(settings)
+        except ConfigError as exc:
+            _report_config_error(exc)
+            raise typer.Exit(code=1) from exc
+        code = run_checks(settings, checks=checks, banner=offline_banner(settings))
+    else:
+        code = run_checks(settings)
     raise typer.Exit(code=code)
 
 

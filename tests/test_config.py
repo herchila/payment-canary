@@ -31,6 +31,9 @@ def test_defaults() -> None:
     assert settings.mp.webhook_url == ""
     assert settings.mp.enabled is False
     assert settings.mp.amount == DEFAULT_MP_AMOUNT
+    assert settings.offline is False
+    assert settings.webhook.replay_payment_intent_id == ""
+    assert settings.webhook.concurrent_replay_payment_intent_id == ""
 
 
 def test_overrides() -> None:
@@ -81,8 +84,16 @@ def test_replay_url_defaults_to_webhook_url_and_can_be_overridden() -> None:
         ({"PAYMENT_CANARY_POLL_INTERVAL_SECONDS": "0"}, "greater than 0"),
         ({"PAYMENT_CANARY_HTTP_TIMEOUT_SECONDS": "999"}, "at most"),
         ({"PAYMENT_CANARY_EXPECTED_STATUS": "not a token"}, "single token"),
+        ({"PAYMENT_CANARY_OFFLINE": "yes"}, "PAYMENT_CANARY_OFFLINE must be 1 or 0"),
+        ({"PAYMENT_CANARY_OFFLINE": "true"}, "PAYMENT_CANARY_OFFLINE must be 1 or 0"),
     ],
 )
 def test_invalid_values(env: dict[str, str], match: str) -> None:
     with pytest.raises(ConfigError, match=match):
         Settings.from_env(env)
+
+
+def test_offline_env_accepts_only_1_and_0() -> None:
+    assert Settings.from_env({"PAYMENT_CANARY_OFFLINE": "1"}).offline is True
+    assert Settings.from_env({"PAYMENT_CANARY_OFFLINE": "0"}).offline is False
+    assert Settings.from_env({"PAYMENT_CANARY_OFFLINE": " 1 "}).offline is True

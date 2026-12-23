@@ -37,6 +37,14 @@ uv run payment-canary self-test
 
 `WEBHOOK_URL` is not used to deliver the synthetic pre-post or the replay and out-of-order pair when `REPLAY_WEBHOOK_URL` points at the lab receiver; it must still be a valid `http` or `https` URL if you set it. Full behavior and variables: [docs/configuration.md](docs/configuration.md). CI jobs: [docs/ci.md](docs/ci.md).
 
+## Offline `run`
+
+`payment-canary run --offline`, or `PAYMENT_CANARY_OFFLINE=1`, signs synthetic events locally and runs replay, concurrent replay, out-of-order, and signature checks. `--offline` wins over the env var. The env var accepts only `1` or `0`; any other value fails. Default `run` is unchanged and still uses Stripe test mode.
+
+Offline needs no `STRIPE_API_KEY` and does not call Stripe or Mercado Pago, even if those keys are set. The only HTTP is to the configured app URLs, plus the optional Slack report. Event ids and default payment ids are unique per run. Real apps that ignore an unknown payment should set `PAYMENT_CANARY_REPLAY_PAYMENT_INTENT_ID`, `PAYMENT_CANARY_CONCURRENT_REPLAY_PAYMENT_INTENT_ID`, and `PAYMENT_CANARY_PAYMENT_INTENT_ID` to distinct payments that are already seeded and in a fresh state. The composite action picks this up from the env var; `action.yml` is unchanged.
+
+The report says it was an offline run. Round trip, failed deliveries, and drift are not tested. Offline does not prove that Stripe can reach the webhook, that the endpoint secret matches the Dashboard, or that real Stripe payloads are handled. If `STATE_URL` is missing, the report does not claim the business effect was verified.
+
 ## Stripe
 
 Prefer an `rk_test_` key. A run also accepts `sk_test_`. It rejects `sk_live_` and `rk_live_` before any check. The error names the prefix and does not include the key. Permissions, the webhook, and what each check passes and fails: [docs/stripe.md](docs/stripe.md).
@@ -57,7 +65,7 @@ In Stripe test mode against the disposable example app (`examples/stripe-app`), 
 
 ### Quick start
 
-In workflows use `uses: herchila/payment-canary@v0`, or pin `@v0.2.0`. See [docs/release-v0.1.0.md](docs/release-v0.1.0.md). From a checkout: `uv sync --locked --all-groups`, then `uv run payment-canary run`.
+In workflows use `uses: herchila/payment-canary@v0`, or pin `@v0.2.0`. `v0` points at `v0.2.0`. Historical notes for the first tag: [docs/release-v0.1.0.md](docs/release-v0.1.0.md). From a checkout: `uv sync --locked --all-groups`, then `uv run payment-canary run`.
 
 ```yaml
 name: payment-canary
