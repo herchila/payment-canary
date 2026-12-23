@@ -12,14 +12,6 @@ No Stripe account and no `STRIPE_API_KEY` are required. From a checkout, `uv run
 
 **What it does not show:** Stripe test-mode delivery to your public `WEBHOOK_URL`, or the round trip, failed deliveries, or drift checks. Those need Stripe test credentials and the [Quick start](#quick-start) flow (or [docs/guide-real-app-stripe.md](docs/guide-real-app-stripe.md)). The differentiator is the real-app `stripe.replay` path: when the replay URL is `WEBHOOK_URL`, the canary waits for Stripe's own delivery before posting once. That path was verified in Stripe test mode against `examples/stripe-app`; `self-test` uses locally signed events only and is not equivalent.
 
-## Offline `run`
-
-`payment-canary run --offline`, or `PAYMENT_CANARY_OFFLINE=1`, signs synthetic events locally and runs replay, concurrent replay, out-of-order, and signature checks. `--offline` wins over the env var. The env var accepts only `1` or `0`; any other value fails. Default `run` is unchanged and still uses Stripe test mode.
-
-Offline needs no `STRIPE_API_KEY` and does not call Stripe or Mercado Pago, even if those keys are set. The only HTTP is to the configured app URLs, plus the optional Slack report. Event ids and default payment ids are unique per run. Real apps that ignore an unknown payment should set `PAYMENT_CANARY_REPLAY_PAYMENT_INTENT_ID`, `PAYMENT_CANARY_CONCURRENT_REPLAY_PAYMENT_INTENT_ID`, and `PAYMENT_CANARY_PAYMENT_INTENT_ID` to distinct payments that are already seeded and in a fresh state. The composite action picks this up from the env var; `action.yml` is unchanged.
-
-The report says it was an offline run. Round trip, failed deliveries, and drift are not tested. Offline does not prove that Stripe can reach the webhook, that the endpoint secret matches the Dashboard, or that real Stripe payloads are handled. If `STATE_URL` is missing, the report does not claim the business effect was verified.
-
 ```bash
 uv sync --locked --all-groups
 ```
@@ -44,6 +36,14 @@ uv run payment-canary self-test
 ```
 
 `WEBHOOK_URL` is not used to deliver the synthetic pre-post or the replay and out-of-order pair when `REPLAY_WEBHOOK_URL` points at the lab receiver; it must still be a valid `http` or `https` URL if you set it. Full behavior and variables: [docs/configuration.md](docs/configuration.md). CI jobs: [docs/ci.md](docs/ci.md).
+
+## Offline `run`
+
+`payment-canary run --offline`, or `PAYMENT_CANARY_OFFLINE=1`, signs synthetic events locally and runs replay, concurrent replay, out-of-order, and signature checks. `--offline` wins over the env var. The env var accepts only `1` or `0`; any other value fails. Default `run` is unchanged and still uses Stripe test mode.
+
+Offline needs no `STRIPE_API_KEY` and does not call Stripe or Mercado Pago, even if those keys are set. The only HTTP is to the configured app URLs, plus the optional Slack report. Event ids and default payment ids are unique per run. Real apps that ignore an unknown payment should set `PAYMENT_CANARY_REPLAY_PAYMENT_INTENT_ID`, `PAYMENT_CANARY_CONCURRENT_REPLAY_PAYMENT_INTENT_ID`, and `PAYMENT_CANARY_PAYMENT_INTENT_ID` to distinct payments that are already seeded and in a fresh state. The composite action picks this up from the env var; `action.yml` is unchanged.
+
+The report says it was an offline run. Round trip, failed deliveries, and drift are not tested. Offline does not prove that Stripe can reach the webhook, that the endpoint secret matches the Dashboard, or that real Stripe payloads are handled. If `STATE_URL` is missing, the report does not claim the business effect was verified.
 
 ## Stripe
 
