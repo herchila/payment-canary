@@ -46,7 +46,7 @@ Names and defaults: [configuration.md](configuration.md). The action inputs are 
 
 ## Run it
 
-In workflows use `uses: herchila/payment-canary@v0`, or pin `@v0.3.0`. See [release-v0.1.0.md](release-v0.1.0.md). From a checkout of this repository: `uv sync --locked --all-groups`, then `uv run payment-canary run`.
+In workflows use `uses: herchila/payment-canary@v0`, or pin `@v0.3.1`. See [release-v0.1.0.md](release-v0.1.0.md). From a checkout of this repository: `uv sync --locked --all-groups`, then `uv run payment-canary run`.
 
 ```bash
 uv run payment-canary stripe roundtrip

@@ -65,7 +65,7 @@ In Stripe test mode against the disposable example app (`examples/stripe-app`), 
 
 ### Quick start
 
-In workflows use `uses: herchila/payment-canary@v0`, or pin `@v0.3.0`. `v0` points at `v0.3.0`. Historical notes for the first tag: [docs/release-v0.1.0.md](docs/release-v0.1.0.md). From a checkout: `uv sync --locked --all-groups`, then `uv run payment-canary run`.
+In workflows use `uses: herchila/payment-canary@v0`, or pin `@v0.3.1`. `v0` points at `v0.3.1`. Historical notes for the first tag: [docs/release-v0.1.0.md](docs/release-v0.1.0.md). From a checkout: `uv sync --locked --all-groups`, then `uv run payment-canary run`.
 
 ```yaml
 name: payment-canary

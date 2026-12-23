@@ -7,7 +7,7 @@
 # stripe-api-key is required for the Stripe checks in this file.
 # Omit it, and set the Mercado Pago inputs, to run Mercado Pago only.
 #
-# Tag v0 is published and tracks compatible 0.x updates. Pin @v0.3.0
+# Tag v0 is published and tracks compatible 0.x updates. Pin @v0.3.1
 # to freeze 0.2.0. See docs/release-v0.1.0.md. v0.1.0 stays published.
 
 name: payment-canary

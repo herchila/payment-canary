@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-23
+
+### Changed
+
+- `action.yml`: GitHub Marketplace metadata. Adds `author`, shortens `description` to 95 characters, and adds `branding` (icon `shield`, color `blue`). Inputs and behavior are unchanged.
+- README, `docs/ci.md`, and `SECURITY.md`: `v0.3.1` is the current published tag and `v0` points to it. Historical `v0.1.0` release notes are unchanged.
+
 ## [0.3.0] - 2026-12-23
 
 ### Added
