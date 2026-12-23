@@ -1,12 +1,9 @@
 name: Payment canary
-description: >
-  Run payment-canary from any repository:
-  uses: herchila/payment-canary@v0
-  stripe-api-key is required only when Stripe checks run. Leave it empty and
-  set mp-access-token to run Mercado Pago only. Anything that creates a
-  payment must use a Stripe test key (sk_test_ or rk_test_) and, for Mercado
-  Pago, a TEST- token or an APP_USR- token whose /users/me tags include
-  test_user.
+author: Hernan Chilabert
+description: "Verify Stripe and Mercado Pago webhook replay, dedup, out-of-order, and signature checks in CI."
+branding:
+  icon: shield
+  color: blue
 
 inputs:
   stripe-api-key:
